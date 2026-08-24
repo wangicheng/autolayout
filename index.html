@@ -4,24 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>車輛維修照片排版工具 (Mom Tool)</title>
-  <!-- PptxGenJS CDN -->
   <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
   <style>
     :root {
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
-      --primary-light: #dbeafe;
       --success: #16a34a;
       --success-hover: #15803d;
       --bg: #f8fafc;
-      --surface: #ffffff;
-      --text: #0f172a;
+      --panel-bg: #ffffff;
+      --text-main: #1e293b;
       --text-muted: #64748b;
       --border: #e2e8f0;
-      --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-      --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-      --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-      --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+      --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+      --page-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
     }
 
     * {
@@ -31,116 +27,100 @@
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Microsoft JhengHei", "微軟正黑體", Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans TC", sans-serif;
       background-color: var(--bg);
-      color: var(--text);
+      color: var(--text-main);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
     }
 
-    /* Header & Navbar */
     header {
-      background: var(--surface);
+      background: var(--panel-bg);
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
       z-index: 50;
-      box-shadow: var(--shadow-sm);
+      box-shadow: var(--shadow);
     }
 
-    .header-container {
+    .header-content {
       max-width: 1400px;
       margin: 0 auto;
-      padding: 0.75rem 1.5rem;
+      padding: 0.85rem 1.5rem;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      flex-wrap: wrap;
     }
 
-    .logo-area {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .logo-icon {
-      width: 2.25rem;
-      height: 2.25rem;
-      background: linear-gradient(135deg, #2563eb, #3b82f6);
-      color: white;
-      border-radius: 0.5rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
+    .title-area h1 {
       font-size: 1.25rem;
-      box-shadow: 0 2px 4px rgba(37, 99, 235, 0.3);
-    }
-
-    .logo-title {
-      font-size: 1.15rem;
       font-weight: 700;
-      color: #1e293b;
-      letter-spacing: -0.02em;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
     }
 
-    .logo-subtitle {
-      font-size: 0.75rem;
+    .title-area .subtitle {
+      font-size: 0.8rem;
       color: var(--text-muted);
+      margin-top: 0.15rem;
     }
 
-    /* Actions Bar */
-    .controls-panel {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 0.75rem 1.5rem;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .controls-container {
-      max-width: 1400px;
-      margin: 0 auto;
+    .controls-group {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 1.5rem;
+      gap: 1.25rem;
       flex-wrap: wrap;
     }
 
-    .controls-left {
+    .slider-container {
       display: flex;
       align-items: center;
-      gap: 1rem;
-      flex-wrap: wrap;
+      gap: 0.6rem;
+      background: #f1f5f9;
+      padding: 0.4rem 0.85rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--border);
     }
 
-    .controls-right {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      flex-wrap: wrap;
+    .slider-container label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
     }
 
-    .btn {
+    .slider-container input[type="range"] {
+      width: 140px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .slider-value {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--primary);
+      min-width: 54px;
+    }
+
+    button {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-      padding: 0.55rem 1.1rem;
+      gap: 0.4rem;
+      padding: 0.55rem 1.15rem;
+      border-radius: 0.5rem;
       font-size: 0.9rem;
       font-weight: 600;
-      border-radius: 0.5rem;
-      border: 1px solid transparent;
       cursor: pointer;
-      transition: all 0.15s ease;
-      white-space: nowrap;
-      text-decoration: none;
+      border: none;
+      transition: all 0.15s ease-in-out;
     }
 
-    .btn:disabled {
+    button:disabled {
       opacity: 0.5;
       cursor: not-allowed;
     }
@@ -149,6 +129,7 @@
       background-color: var(--primary);
       color: white;
     }
+
     .btn-primary:hover:not(:disabled) {
       background-color: var(--primary-hover);
     }
@@ -157,1269 +138,505 @@
       background-color: var(--success);
       color: white;
     }
+
     .btn-success:hover:not(:disabled) {
       background-color: var(--success-hover);
     }
 
-    .btn-outline {
-      background-color: white;
-      border-color: var(--border);
-      color: #334155;
-    }
-    .btn-outline:hover:not(:disabled) {
-      background-color: #f1f5f9;
-      border-color: #cbd5e1;
-    }
-
-    /* Slider Group */
-    .slider-control {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
+    .status-bar {
       background: #f1f5f9;
-      padding: 0.4rem 0.85rem;
-      border-radius: 0.5rem;
-      border: 1px solid #e2e8f0;
-    }
-
-    .slider-label {
+      border-bottom: 1px solid var(--border);
+      padding: 0.5rem 1.5rem;
       font-size: 0.85rem;
-      font-weight: 600;
       color: #475569;
-      white-space: nowrap;
-    }
-
-    .slider-input {
-      width: 130px;
-      accent-color: var(--primary);
-      cursor: pointer;
-    }
-
-    .slider-badge {
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: var(--primary);
-      min-width: 52px;
-      text-align: right;
-    }
-
-    /* Stats Badge */
-    .stats-badge {
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 0.5rem;
-      font-size: 0.85rem;
-      color: #475569;
-      background: #f8fafc;
-      padding: 0.4rem 0.75rem;
-      border-radius: 0.375rem;
-      border: 1px solid var(--border);
-    }
-
-    .stats-badge strong {
-      color: var(--primary);
-    }
-
-    /* Main Content Layout */
-    main {
-      flex: 1;
       max-width: 1400px;
-      width: 100%;
       margin: 0 auto;
-      padding: 1.5rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.5rem;
-    }
-
-    /* Drop Zone Empty State */
-    .dropzone {
-      border: 2px dashed #94a3b8;
-      background: #ffffff;
-      border-radius: 1rem;
-      padding: 3.5rem 2rem;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 1rem;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .dropzone:hover, .dropzone.dragover {
-      border-color: var(--primary);
-      background-color: #eff6ff;
-    }
-
-    .dropzone-icon {
-      width: 4rem;
-      height: 4rem;
-      border-radius: 50%;
-      background: #dbeafe;
-      color: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 2rem;
-    }
-
-    .dropzone-title {
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: #1e293b;
-    }
-
-    .dropzone-desc {
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      max-width: 500px;
-      line-height: 1.5;
-    }
-
-    /* Progress Overlay / Banner */
-    .progress-bar-container {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 0.5rem;
-      padding: 1rem 1.25rem;
-      display: none;
-      flex-direction: column;
-      gap: 0.5rem;
-      box-shadow: var(--shadow-sm);
-    }
-
-    .progress-info {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: #334155;
-    }
-
-    .progress-track {
       width: 100%;
-      height: 8px;
-      background: #e2e8f0;
-      border-radius: 4px;
-      overflow: hidden;
     }
 
-    .progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #2563eb, #3b82f6);
-      width: 0%;
-      transition: width 0.15s ease;
-    }
-
-    /* Preview Canvas Area */
-    .preview-header {
+    .stats-badges {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 1rem;
+      gap: 0.85rem;
     }
 
-    .preview-title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      color: #1e293b;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .zoom-controls {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .zoom-btn {
+    .badge {
       background: white;
       border: 1px solid var(--border);
-      border-radius: 0.375rem;
-      padding: 0.25rem 0.5rem;
-      font-size: 0.8rem;
-      cursor: pointer;
+      padding: 0.15rem 0.6rem;
+      border-radius: 0.35rem;
+      font-weight: 600;
+      color: #334155;
     }
-    .zoom-btn:hover {
-      background: #f1f5f9;
+
+    main {
+      flex: 1;
+      padding: 2rem 1.5rem;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 5rem 1rem;
+      background: white;
+      border: 2px dashed var(--border);
+      border-radius: 1rem;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .empty-state svg {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 1rem;
+      color: #94a3b8;
+    }
+
+    .empty-state h3 {
+      font-size: 1.2rem;
+      color: #334155;
+      margin-bottom: 0.5rem;
     }
 
     .pages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      gap: 2rem;
+      justify-items: center;
+    }
+
+    /* A4 Layout Page Container: 210mm x 297mm (Aspect ratio: 210 / 297 = 0.707) */
+    .layout-page-card {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 2.5rem;
-      padding: 1rem 0;
+      gap: 0.5rem;
+      width: 100%;
+      max-width: 480px;
     }
 
-    /* A4 Virtual Sheet */
-    /* Real A4 is 210mm x 297mm (Ratio: 1 : 1.4142) */
-    .a4-page-wrapper {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .a4-page-badge {
-      position: absolute;
-      top: -24px;
-      left: 0;
+    .page-number-label {
       font-size: 0.8rem;
       font-weight: 600;
-      color: #64748b;
+      color: var(--text-muted);
     }
 
-    .a4-page {
-      width: 210mm;
-      height: 297mm;
-      background: #ffffff;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
-      border: 1px solid #cbd5e1;
-      border-radius: 2px;
+    .layout-page {
       position: relative;
+      width: 100%;
+      padding-bottom: 141.42%; /* 297 / 210 */
+      background: white;
+      border-radius: 4px;
+      box-shadow: var(--page-shadow);
+      border: 1px solid #cbd5e1;
       overflow: hidden;
-      transform-origin: top center;
-      box-sizing: border-box;
-      /* Margins are positioned absolute inside page */
     }
 
-    /* Elements on A4 Page */
-    .page-title-element {
+    .layout-page-inner {
       position: absolute;
-      font-size: 15pt;
-      font-weight: bold;
-      color: #0f172a;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .page-title-item {
+      position: absolute;
+      font-weight: 700;
+      font-size: clamp(8px, 1.35cqi, 13px);
       text-decoration: underline;
-      text-underline-offset: 3px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      line-height: 1.2;
+      color: #000000;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
     }
 
-    .page-title-element.continuation {
-      color: #1e293b;
-    }
-
-    .continuation-tag {
-      font-size: 13pt;
-      color: #475569;
-      margin-left: 0.35rem;
-      text-decoration: underline;
-    }
-
-    .page-photo-element {
+    .page-photo-item {
       position: absolute;
-      background-color: #f1f5f9;
-      border-radius: 2px;
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
       overflow: hidden;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
-      cursor: pointer;
-      transition: transform 0.1s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
-    .page-photo-element:hover {
-      outline: 2px solid var(--primary);
-    }
-
-    .page-photo-element img {
+    .page-photo-item img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: fill;
       display: block;
     }
 
-    /* Modal / Lightbox */
-    .modal {
-      display: none;
+    .loading-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.85);
+      background: rgba(15, 23, 42, 0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       z-index: 100;
-      align-items: center;
-      justify-content: center;
-      padding: 2rem;
+      color: white;
     }
-    .modal.active {
-      display: flex;
-    }
-    .modal-img {
-      max-width: 90vw;
-      max-height: 90vh;
-      border-radius: 4px;
-      box-shadow: var(--shadow-xl);
-    }
-    .modal-close {
-      position: absolute;
-      top: 1.5rem;
-      right: 1.5rem;
-      background: white;
-      border: none;
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid rgba(255, 255, 255, 0.2);
+      border-top-color: #ffffff;
       border-radius: 50%;
-      width: 2.5rem;
-      height: 2.5rem;
-      font-size: 1.25rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 1rem;
     }
 
-    /* Hidden File Inputs */
-    #folderInput, #fileInputFallback {
-      display: none;
-    }
-
-    /* Print Preview rules */
-    @media print {
-      header, .controls-panel, .preview-header, .a4-page-badge {
-        display: none !important;
-      }
-      body, main {
-        background: white !important;
-        padding: 0 !important;
-        margin: 0 !important;
-      }
-      .pages-grid {
-        gap: 0 !important;
-        padding: 0 !important;
-      }
-      .a4-page-wrapper {
-        page-break-after: always;
-        break-after: page;
-      }
-      .a4-page {
-        box-shadow: none !important;
-        border: none !important;
-        width: 210mm !important;
-        height: 297mm !important;
-        margin: 0 !important;
-      }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
   </style>
 </head>
 <body>
-
-  <!-- Top Navigation Header -->
   <header>
-    <div class="header-container">
-      <div class="logo-area">
-        <div class="logo-icon">M</div>
-        <div>
-          <h1 class="logo-title">車輛維修照片排版工具 (Mom Tool)</h1>
-          <p class="logo-subtitle">A4 直向最佳化排版 • 完整原圖解析度匯出 • Google 簡報支援</p>
-        </div>
+    <div class="header-content">
+      <div class="title-area">
+        <h1>
+          <span>🚛</span>
+          <span>車輛維修照片排版工具</span>
+        </h1>
+        <div class="subtitle">自動等面積 2D 裝箱排版 • A4 直式 • Google 簡報高畫質匯出</div>
       </div>
-      <div style="font-size: 0.8rem; color: #64748b;">
-        純前端本機運算 • 零上傳保護隱私
+
+      <div class="controls-group">
+        <div class="slider-container">
+          <label for="photoAreaSlider">照片面積：</label>
+          <input type="range" id="photoAreaSlider" min="20" max="120" value="45" step="1">
+          <span class="slider-value" id="photoAreaValue">45 cm²</span>
+        </div>
+
+        <button id="btnSelectFolder" class="btn-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          選擇資料夾
+        </button>
+
+        <button id="btnExportPptx" class="btn-success" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          匯出 PPTX
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- Interactive Control Panel -->
-  <section class="controls-panel">
-    <div class="controls-container">
-      <div class="controls-left">
-        <!-- Select Folder Button -->
-        <button id="selectFolderBtn" class="btn btn-primary">
-          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
-          選擇維修照片資料夾
-        </button>
-
-        <input type="file" id="fileInputFallback" webkitdirectory directory multiple>
-
-        <!-- Scale Ratio Slider -->
-        <div class="slider-control" id="sliderGroup" style="opacity: 0.6;">
-          <label for="scaleRatioInput" class="slider-label">排版高度 (比例):</label>
-          <input type="range" id="scaleRatioInput" class="slider-input" min="40" max="85" value="55" step="1" disabled>
-          <span id="scaleRatioValue" class="slider-badge">55 mm</span>
-        </div>
-
-        <!-- Layout Stats Badge -->
-        <div class="stats-badge" id="statsBadge" style="display: none;">
-          <span id="statsText">共 <strong>0</strong> 頁 • <strong>0</strong> 個項目 • <strong>0</strong> 張照片</span>
-        </div>
-      </div>
-
-      <div class="controls-right">
-        <!-- Export PPTX Button -->
-        <button id="exportPptxBtn" class="btn btn-success" disabled>
-          <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-          匯出 PPTX 簡報
-        </button>
-      </div>
+  <div class="status-bar" id="statusBar">
+    <span id="statusMessage">請點選「選擇資料夾」載入車輛維修照片目錄</span>
+    <div class="stats-badges" id="statsBadges" style="display: none;">
+      <span class="badge" id="badgeEvents">事件: 0</span>
+      <span class="badge" id="badgePhotos">照片: 0</span>
+      <span class="badge" id="badgePages">頁數: 0 頁</span>
     </div>
-  </section>
-
-  <!-- Main Container -->
-  <main>
-    <!-- Progress Indicator -->
-    <div id="progressContainer" class="progress-bar-container">
-      <div class="progress-info">
-        <span id="progressLabel">處理中...</span>
-        <span id="progressPercent">0%</span>
-      </div>
-      <div class="progress-track">
-        <div id="progressBar" class="progress-fill"></div>
-      </div>
-    </div>
-
-    <!-- Empty State / Dropzone -->
-    <div id="dropzone" class="dropzone">
-      <div class="dropzone-icon">📁</div>
-      <h2 class="dropzone-title">拖曳維修照片資料夾至此，或點擊「選擇資料夾」</h2>
-      <p class="dropzone-desc">
-        支援選擇包含多個車輛維修項目（子資料夾）的目錄，或直接選取照片。<br>
-        系統將依據中文數字自然排序、自動計算兩端對齊照片列，並適應性壓縮以最佳化 A4 頁數。
-      </p>
-    </div>
-
-    <!-- Layout Preview Area -->
-    <div id="previewArea" style="display: none;">
-      <div class="preview-header">
-        <div class="preview-title">
-          <span>A4 直向排版即時預覽</span>
-          <span style="font-size: 0.8rem; font-weight: normal; color: #64748b;">(210mm × 297mm)</span>
-        </div>
-        <div class="zoom-controls">
-          <span style="font-size: 0.8rem; color: #64748b;">預覽縮放:</span>
-          <button class="zoom-btn" onclick="setZoom(0.6)">60%</button>
-          <button class="zoom-btn" onclick="setZoom(0.75)">75%</button>
-          <button class="zoom-btn" onclick="setZoom(0.9)">90%</button>
-          <button class="zoom-btn" onclick="setZoom(1.0)">100%</button>
-        </div>
-      </div>
-
-      <!-- Rendered A4 Pages Grid -->
-      <div id="pagesGrid" class="pages-grid"></div>
-    </div>
-  </main>
-
-  <!-- Photo Lightbox Modal -->
-  <div id="imageModal" class="modal" onclick="closeModal()">
-    <button class="modal-close" onclick="closeModal()">&times;</button>
-    <img id="modalImg" class="modal-img" src="" alt="Enlarged photo preview">
   </div>
 
-  <!-- Embedded Core Engine & Application Logic -->
-  <script>
-    /* ==========================================================================
-       1. Core Constants & Layout Engine
-       ========================================================================== */
-    const PAGE_WIDTH_MM = 210;
-    const PAGE_HEIGHT_MM = 297;
-    const DEFAULT_MARGIN_MM = 12;
-    const DEFAULT_SCALE_RATIO_MM = 55;
-    const DEFAULT_PHOTO_SPACING_MM = 4;
-    const DEFAULT_INTRA_EVENT_SPACING_MM = 4;
-    const DEFAULT_INTER_EVENT_SPACING_MM = 10;
-    const DEFAULT_TITLE_HEIGHT_MM = 11;
-    const DEFAULT_COMPRESSION_TOLERANCE = 0.10;
-    const MM_TO_INCH = 1 / 25.4;
+  <main>
+    <div class="empty-state" id="emptyState">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <polyline points="21 15 16 10 5 21"></polyline>
+      </svg>
+      <h3>尚未選擇維修資料夾</h3>
+      <p>支援選取包含多個維修事件子資料夾的目錄，或直接選取照片目錄</p>
+    </div>
 
-    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    <div class="pages-grid" id="pagesGrid" style="display: none;"></div>
+  </main>
 
-    function naturalCompare(a, b) {
-      return collator.compare(String(a || ''), String(b || ''));
-    }
+  <div class="loading-overlay" id="loadingOverlay" style="display: none;">
+    <div class="spinner"></div>
+    <div id="loadingText" style="font-weight: 600; font-size: 1.1rem;">處理中...</div>
+  </div>
 
-    function naturalSort(arr, keyExtractor) {
-      if (!keyExtractor) return [...arr].sort(naturalCompare);
-      return [...arr].sort((a, b) => collator.compare(String(keyExtractor(a) || ''), String(keyExtractor(b) || '')));
-    }
+  <script type="module">
+    import { computeLayout, naturalSort } from './src/layout-engine.js';
+    import { exportPptx, formatFileName } from './src/pptx-exporter.js';
 
-    function isImageFile(filename) {
-      return /\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(filename);
-    }
+    // State
+    let rootFolderName = '';
+    let loadedRepairEvents = [];
+    let photoBlobMap = new Map();
+    let photoUrlMap = new Map();
+    let currentPhotoAreaCm2 = 45;
 
-    function calculateMaxPhotosPerRow(printableWidthMm, targetHeightMm) {
-      return Math.max(2, Math.min(6, Math.floor(printableWidthMm / (targetHeightMm * 0.75))));
-    }
-
-    /**
-     * Computes justified Photo Rows for an event's photos.
-     */
-    function computePhotoRows(photos, options = {}) {
-      const printableWidth = options.printableWidth ?? (PAGE_WIDTH_MM - (DEFAULT_MARGIN_MM * 2));
-      const photoSpacing = options.photoSpacing ?? DEFAULT_PHOTO_SPACING_MM;
-      const scaleRatio = options.scaleRatio ?? DEFAULT_SCALE_RATIO_MM;
-      const maxPhotosPerRow = options.maxPhotosPerRow ?? calculateMaxPhotosPerRow(printableWidth, scaleRatio);
-
-      if (!photos || photos.length === 0) return [];
-
-      const rows = [];
-      let photoIndex = 0;
-      const totalPhotos = photos.length;
-
-      while (photoIndex < totalPhotos) {
-        const remainingCount = totalPhotos - photoIndex;
-        const maxCandidateCount = Math.min(remainingCount, maxPhotosPerRow);
-
-        let optimalCount = 1;
-        let optimalHeight = 0;
-        let minDifferenceFromTarget = Infinity;
-        let isFullRow = false;
-
-        for (let count = 1; count <= maxCandidateCount; count++) {
-          const candidatePhotos = photos.slice(photoIndex, photoIndex + count);
-          const sumAspectRatio = candidatePhotos.reduce((sum, p) => sum + (p.aspectRatio || 1.333), 0);
-          const totalRowSpacing = (count - 1) * photoSpacing;
-          const justifiedHeight = (printableWidth - totalRowSpacing) / sumAspectRatio;
-          const difference = Math.abs(justifiedHeight - scaleRatio);
-
-          if (photoIndex + count === totalPhotos) {
-            if (justifiedHeight <= scaleRatio * 1.25) {
-              if (difference < minDifferenceFromTarget) {
-                minDifferenceFromTarget = difference;
-                optimalCount = count;
-                optimalHeight = justifiedHeight;
-                isFullRow = true;
-              }
-            }
-          } else {
-            if (difference < minDifferenceFromTarget) {
-              minDifferenceFromTarget = difference;
-              optimalCount = count;
-              optimalHeight = justifiedHeight;
-              isFullRow = true;
-            }
-            if (justifiedHeight <= scaleRatio) {
-              break;
-            }
-          }
-        }
-
-        const isTrailingRow = (photoIndex + optimalCount === totalPhotos) && (optimalHeight > scaleRatio * 1.25 || !isFullRow);
-        const selectedPhotos = photos.slice(photoIndex, photoIndex + optimalCount);
-
-        if (isTrailingRow) {
-          const trailingRowHeight = scaleRatio;
-          const rowPhotos = selectedPhotos.map(photo => {
-            const ar = photo.aspectRatio || 1.333;
-            return {
-              ...photo,
-              heightMm: trailingRowHeight,
-              widthMm: trailingRowHeight * ar
-            };
-          });
-          rows.push({
-            photos: rowPhotos,
-            heightMm: trailingRowHeight,
-            isJustified: false
-          });
-        } else {
-          const rowPhotos = selectedPhotos.map(photo => {
-            const ar = photo.aspectRatio || 1.333;
-            return {
-              ...photo,
-              heightMm: optimalHeight,
-              widthMm: optimalHeight * ar
-            };
-          });
-          rows.push({
-            photos: rowPhotos,
-            heightMm: optimalHeight,
-            isJustified: true
-          });
-        }
-
-        photoIndex += optimalCount;
-      }
-
-      return rows;
-    }
-
-    /**
-     * Computes full A4 Layout Pages with multi-event packing, continuation headers, and adaptive compression.
-     */
-    function computeLayoutPages(events, options = {}) {
-      const pageWidthMm = options.pageWidthMm ?? PAGE_WIDTH_MM;
-      const pageHeightMm = options.pageHeightMm ?? PAGE_HEIGHT_MM;
-      const marginMm = options.marginMm ?? DEFAULT_MARGIN_MM;
-      const scaleRatio = options.scaleRatio ?? DEFAULT_SCALE_RATIO_MM;
-      const photoSpacing = options.photoSpacing ?? DEFAULT_PHOTO_SPACING_MM;
-      const intraEventSpacing = options.intraEventSpacing ?? DEFAULT_INTRA_EVENT_SPACING_MM;
-      const interEventSpacing = options.interEventSpacing ?? DEFAULT_INTER_EVENT_SPACING_MM;
-      const titleHeightMm = options.titleHeightMm ?? DEFAULT_TITLE_HEIGHT_MM;
-      const maxPhotosPerRow = options.maxPhotosPerRow ?? calculateMaxPhotosPerRow(pageWidthMm - 2 * marginMm, scaleRatio);
-      const compressionTolerance = options.compressionTolerance ?? DEFAULT_COMPRESSION_TOLERANCE;
-
-      const printableWidth = pageWidthMm - (marginMm * 2);
-      const printableHeight = pageHeightMm - (marginMm * 2);
-
-      if (!events || events.length === 0) return [];
-
-      const sortedEvents = naturalSort(events, e => e.title);
-
-      const eventPlan = sortedEvents.map(evt => {
-        const sortedPhotos = naturalSort(evt.photos || [], p => p.name || p.id);
-        const rows = computePhotoRows(sortedPhotos, {
-          printableWidth,
-          photoSpacing,
-          scaleRatio,
-          maxPhotosPerRow
-        });
-        return {
-          title: evt.title,
-          rows
-        };
-      });
-
-      const pages = [];
-      let currentPageItems = [];
-      let currentUsedHeight = 0;
-
-      function finalizePage() {
-        if (currentPageItems.length === 0) return;
-
-        const totalHeight = currentUsedHeight;
-        const isOverflowing = totalHeight > printableHeight;
-        const canCompress = isOverflowing && totalHeight <= printableHeight * (1 + compressionTolerance + 0.001);
-
-        let verticalScaleFactor = 1.0;
-        if (canCompress) {
-          verticalScaleFactor = printableHeight / totalHeight;
-        }
-
-        let currentY = marginMm;
-        const elements = [];
-
-        for (const item of currentPageItems) {
-          const scaledSpacing = item.spacingBeforeMm * verticalScaleFactor;
-          const scaledHeight = item.heightMm * verticalScaleFactor;
-          currentY += scaledSpacing;
-
-          if (item.type === 'title') {
-            elements.push({
-              type: 'title',
-              text: item.text,
-              eventTitle: item.eventTitle,
-              isContinuation: item.isContinuation,
-              xMm: marginMm,
-              yMm: currentY,
-              widthMm: printableWidth,
-              heightMm: scaledHeight,
-              fontSizePt: 15
-            });
-          } else if (item.type === 'row') {
-            const row = item.data;
-            let currentX = marginMm;
-
-            for (let pIdx = 0; pIdx < row.photos.length; pIdx++) {
-              const photo = row.photos[pIdx];
-              const photoWidth = photo.widthMm;
-
-              elements.push({
-                ...photo,
-                type: 'photo',
-                xMm: currentX,
-                yMm: currentY,
-                widthMm: photoWidth,
-                heightMm: scaledHeight,
-                rowHeightMm: scaledHeight,
-                isJustified: row.isJustified
-              });
-
-              currentX += photoWidth + photoSpacing;
-            }
-          }
-
-          currentY += scaledHeight;
-        }
-
-        pages.push({
-          pageNumber: pages.length + 1,
-          pageWidthMm,
-          pageHeightMm,
-          marginMm,
-          printableWidth,
-          printableHeight,
-          elements
-        });
-
-        currentPageItems = [];
-        currentUsedHeight = 0;
-      }
-
-      for (const evt of eventPlan) {
-        if (!evt.rows || evt.rows.length === 0) continue;
-
-        let eventHasStarted = false;
-
-        for (let rowIndex = 0; rowIndex < evt.rows.length; rowIndex++) {
-          const row = evt.rows[rowIndex];
-
-          if (!eventHasStarted) {
-            const spacingBeforeTitle = currentPageItems.length === 0 ? 0 : interEventSpacing;
-            const titleItem = {
-              type: 'title',
-              text: evt.title,
-              eventTitle: evt.title,
-              isContinuation: false,
-              heightMm: titleHeightMm,
-              spacingBeforeMm: spacingBeforeTitle
-            };
-
-            const spacingBeforeRow = intraEventSpacing;
-            const rowItem = {
-              type: 'row',
-              data: row,
-              heightMm: row.heightMm,
-              spacingBeforeMm: spacingBeforeRow
-            };
-
-            const requiredHeight = spacingBeforeTitle + titleHeightMm + spacingBeforeRow + row.heightMm;
-
-            if (currentUsedHeight + requiredHeight <= printableHeight * (1 + compressionTolerance)) {
-              currentPageItems.push(titleItem);
-              currentUsedHeight += spacingBeforeTitle + titleHeightMm;
-
-              currentPageItems.push(rowItem);
-              currentUsedHeight += spacingBeforeRow + row.heightMm;
-              eventHasStarted = true;
-            } else {
-              if (currentPageItems.length > 0) {
-                finalizePage();
-              }
-              const freshTitleItem = { ...titleItem, spacingBeforeMm: 0 };
-              currentPageItems.push(freshTitleItem);
-              currentUsedHeight += titleHeightMm;
-
-              currentPageItems.push(rowItem);
-              currentUsedHeight += spacingBeforeRow + row.heightMm;
-              eventHasStarted = true;
-            }
-          } else {
-            const spacingBeforeRow = intraEventSpacing;
-            const neededHeight = spacingBeforeRow + row.heightMm;
-
-            if (currentUsedHeight + neededHeight <= printableHeight * (1 + compressionTolerance)) {
-              currentPageItems.push({
-                type: 'row',
-                data: row,
-                heightMm: row.heightMm,
-                spacingBeforeMm: spacingBeforeRow
-              });
-              currentUsedHeight += neededHeight;
-            } else {
-              finalizePage();
-
-              const continuationTitleItem = {
-                type: 'title',
-                text: `${evt.title} (續)`,
-                eventTitle: evt.title,
-                isContinuation: true,
-                heightMm: titleHeightMm,
-                spacingBeforeMm: 0
-              };
-              currentPageItems.push(continuationTitleItem);
-              currentUsedHeight += titleHeightMm;
-
-              currentPageItems.push({
-                type: 'row',
-                data: row,
-                heightMm: row.heightMm,
-                spacingBeforeMm: intraEventSpacing
-              });
-              currentUsedHeight += intraEventSpacing + row.heightMm;
-            }
-          }
-        }
-      }
-
-      finalizePage();
-      return pages;
-    }
-
-    /* ==========================================================================
-       2. Application State & Controller
-       ========================================================================== */
-    let currentFolderName = '維修照片';
-    let loadedEvents = []; // Array of { title: string, photos: Array }
-    let calculatedPages = [];
-    let currentZoom = 0.75;
-
-    const selectFolderBtn = document.getElementById('selectFolderBtn');
-    const fileInputFallback = document.getElementById('fileInputFallback');
-    const scaleRatioInput = document.getElementById('scaleRatioInput');
-    const scaleRatioValue = document.getElementById('scaleRatioValue');
-    const sliderGroup = document.getElementById('sliderGroup');
-    const exportPptxBtn = document.getElementById('exportPptxBtn');
-    const dropzone = document.getElementById('dropzone');
-    const previewArea = document.getElementById('previewArea');
+    // DOM Elements
+    const btnSelectFolder = document.getElementById('btnSelectFolder');
+    const btnExportPptx = document.getElementById('btnExportPptx');
+    const photoAreaSlider = document.getElementById('photoAreaSlider');
+    const photoAreaValue = document.getElementById('photoAreaValue');
+    const statusMessage = document.getElementById('statusMessage');
+    const statsBadges = document.getElementById('statsBadges');
+    const badgeEvents = document.getElementById('badgeEvents');
+    const badgePhotos = document.getElementById('badgePhotos');
+    const badgePages = document.getElementById('badgePages');
+    const emptyState = document.getElementById('emptyState');
     const pagesGrid = document.getElementById('pagesGrid');
-    const statsBadge = document.getElementById('statsBadge');
-    const statsText = document.getElementById('statsText');
-    const progressContainer = document.getElementById('progressContainer');
-    const progressBar = document.getElementById('progressBar');
-    const progressLabel = document.getElementById('progressLabel');
-    const progressPercent = document.getElementById('progressPercent');
-    const imageModal = document.getElementById('imageModal');
-    const modalImg = document.getElementById('modalImg');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const loadingText = document.getElementById('loadingText');
 
-    function updateProgress(message, current, total) {
-      if (total === 0) {
-        progressContainer.style.display = 'none';
-        return;
-      }
-      progressContainer.style.display = 'flex';
-      const pct = Math.round((current / total) * 100);
-      progressLabel.textContent = message;
-      progressPercent.textContent = `${pct}% (${current}/${total})`;
-      progressBar.style.width = `${pct}%`;
+    function showLoading(text) {
+      loadingText.textContent = text;
+      loadingOverlay.style.display = 'flex';
     }
 
-    function hideProgress() {
-      progressContainer.style.display = 'none';
+    function hideLoading() {
+      loadingOverlay.style.display = 'none';
     }
 
-    /**
-     * Reads image aspect ratio without loading full bitmap permanently
-     */
-    async function readPhotoDimensions(file) {
-      return new Promise((resolve) => {
-        const url = URL.createObjectURL(file);
+    // Helper: read image dimensions from Blob
+    function getImageDimensions(blob) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
-          const width = img.naturalWidth || 4000;
-          const height = img.naturalHeight || 3000;
-          resolve({
-            id: `${file.name}_${file.size}_${file.lastModified}`,
-            name: file.name,
-            file: file,
-            blob: file,
-            previewUrl: url,
-            width,
-            height,
-            aspectRatio: width / height
-          });
+          resolve({ width: img.naturalWidth || 4000, height: img.naturalHeight || 3000, url });
         };
         img.onerror = () => {
-          // Fallback to default 4:3
-          resolve({
-            id: file.name,
-            name: file.name,
-            file: file,
-            blob: file,
-            previewUrl: url,
-            width: 4000,
-            height: 3000,
-            aspectRatio: 4 / 3
-          });
+          resolve({ width: 4000, height: 3000, url });
         };
         img.src = url;
       });
     }
 
-    /**
-     * Scans folder via File System Access API
-     */
-    async function scanDirectoryPicker(dirHandle) {
-      currentFolderName = dirHandle.name || '維修照片';
-      const eventsMap = new Map();
-      const rootPhotos = [];
-
-      updateProgress('正在掃描資料夾結構...', 0, 1);
-
-      // Collect files and subdirectories
-      const entries = [];
-      for await (const entry of dirHandle.values()) {
-        entries.push(entry);
-      }
-
-      let subfolderCount = 0;
-      for (const entry of entries) {
-        if (entry.kind === 'directory') {
-          subfolderCount++;
-          const subDirName = entry.name;
-          const subFiles = [];
-          for await (const subEntry of entry.values()) {
-            if (subEntry.kind === 'file' && isImageFile(subEntry.name)) {
-              subFiles.push(await subEntry.getFile());
-            }
-          }
-          if (subFiles.length > 0) {
-            eventsMap.set(subDirName, subFiles);
-          }
-        } else if (entry.kind === 'file' && isImageFile(entry.name)) {
-          rootPhotos.push(await entry.getFile());
-        }
-      }
-
-      // If no subfolders with images, use rootPhotos as single Repair Event
-      if (eventsMap.size === 0 && rootPhotos.length > 0) {
-        eventsMap.set(currentFolderName, rootPhotos);
-      }
-
-      return processScannedFilesMap(eventsMap);
-    }
-
-    /**
-     * Scans files from <input type="file" webkitdirectory> fallback or drag-and-drop
-     */
-    async function scanFileList(fileList) {
-      const files = Array.from(fileList).filter(f => isImageFile(f.name));
-      if (files.length === 0) return [];
-
-      // Detect root folder name
-      const samplePath = files[0].webkitRelativePath || '';
-      const parts = samplePath.split('/');
-      if (parts.length > 1) {
-        currentFolderName = parts[0];
-      }
-
-      const eventsMap = new Map();
-      const rootPhotos = [];
-
-      for (const file of files) {
-        const relPath = file.webkitRelativePath || file.name;
-        const segments = relPath.split('/');
-        if (segments.length >= 3) {
-          // root / subfolder / photo.jpg
-          const eventName = segments[1];
-          if (!eventsMap.has(eventName)) eventsMap.set(eventName, []);
-          eventsMap.get(eventName).push(file);
-        } else {
-          // root / photo.jpg
-          rootPhotos.push(file);
-        }
-      }
-
-      if (eventsMap.size === 0 && rootPhotos.length > 0) {
-        eventsMap.set(currentFolderName, rootPhotos);
-      }
-
-      return processScannedFilesMap(eventsMap);
-    }
-
-    async function processScannedFilesMap(eventsMap) {
-      const totalEvents = eventsMap.size;
-      let totalPhotos = 0;
-      for (const files of eventsMap.values()) totalPhotos += files.length;
-
-      let processedPhotos = 0;
-      const events = [];
-
-      for (const [title, files] of eventsMap.entries()) {
-        const sortedFiles = naturalSort(files, f => f.name);
-        const photos = [];
-        for (const file of sortedFiles) {
-          processedPhotos++;
-          updateProgress('正在讀取照片尺寸...', processedPhotos, totalPhotos);
-          const photoData = await readPhotoDimensions(file);
-          photos.push(photoData);
-        }
-        events.push({ title, photos });
-      }
-
-      hideProgress();
-      return events;
-    }
-
-    /**
-     * Renders layout preview onto DOM
-     */
-    function renderPreview() {
-      const scaleRatio = parseInt(scaleRatioInput.value, 10) || DEFAULT_SCALE_RATIO_MM;
-      scaleRatioValue.textContent = `${scaleRatio} mm`;
-
-      calculatedPages = computeLayoutPages(loadedEvents, {
-        scaleRatio: scaleRatio,
-        pageWidthMm: PAGE_WIDTH_MM,
-        pageHeightMm: PAGE_HEIGHT_MM,
-        marginMm: DEFAULT_MARGIN_MM,
-        photoSpacing: DEFAULT_PHOTO_SPACING_MM,
-        intraEventSpacing: DEFAULT_INTRA_EVENT_SPACING_MM,
-        interEventSpacing: DEFAULT_INTER_EVENT_SPACING_MM,
-        titleHeightMm: DEFAULT_TITLE_HEIGHT_MM,
-        compressionTolerance: DEFAULT_COMPRESSION_TOLERANCE
-      });
-
-      // Update statistics
-      let totalPhotoCount = 0;
-      loadedEvents.forEach(e => totalPhotoCount += e.photos.length);
-      statsText.innerHTML = `共 <strong>${calculatedPages.length}</strong> 頁 • <strong>${loadedEvents.length}</strong> 個維修項目 • <strong>${totalPhotoCount}</strong> 張照片`;
-      statsBadge.style.display = 'flex';
-
-      // Render pages
-      pagesGrid.innerHTML = '';
-      pagesGrid.style.transform = `scale(${currentZoom})`;
-      pagesGrid.style.transformOrigin = 'top center';
-
-      calculatedPages.forEach((page) => {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'a4-page-wrapper';
-
-        const badge = document.createElement('div');
-        badge.className = 'a4-page-badge';
-        badge.textContent = `第 ${page.pageNumber} 頁 / 共 ${calculatedPages.length} 頁`;
-        wrapper.appendChild(badge);
-
-        const pageEl = document.createElement('div');
-        pageEl.className = 'a4-page';
-
-        page.elements.forEach(el => {
-          if (el.type === 'title') {
-            const titleEl = document.createElement('div');
-            titleEl.className = `page-title-element ${el.isContinuation ? 'continuation' : ''}`;
-            titleEl.style.left = `${el.xMm}mm`;
-            titleEl.style.top = `${el.yMm}mm`;
-            titleEl.style.width = `${el.widthMm}mm`;
-            titleEl.style.height = `${el.heightMm}mm`;
-
-            if (el.isContinuation) {
-              titleEl.innerHTML = `${el.eventTitle} <span class="continuation-tag">(續)</span>`;
-            } else {
-              titleEl.textContent = el.text;
-            }
-            pageEl.appendChild(titleEl);
-          } else if (el.type === 'photo') {
-            const photoEl = document.createElement('div');
-            photoEl.className = 'page-photo-element';
-            photoEl.style.left = `${el.xMm}mm`;
-            photoEl.style.top = `${el.yMm}mm`;
-            photoEl.style.width = `${el.widthMm}mm`;
-            photoEl.style.height = `${el.heightMm}mm`;
-
-            const img = document.createElement('img');
-            img.src = el.previewUrl || '';
-            img.alt = el.name || 'Repair photo';
-            img.loading = 'lazy';
-            img.onclick = () => openModal(el.previewUrl);
-
-            photoEl.appendChild(img);
-            pageEl.appendChild(photoEl);
-          }
-        });
-
-        wrapper.appendChild(pageEl);
-        pagesGrid.appendChild(wrapper);
-      });
-
-      dropzone.style.display = 'none';
-      previewArea.style.display = 'block';
-      exportPptxBtn.disabled = calculatedPages.length === 0;
-      scaleRatioInput.disabled = false;
-      sliderGroup.style.opacity = '1';
-    }
-
-    function setZoom(zoom) {
-      currentZoom = zoom;
-      pagesGrid.style.transform = `scale(${currentZoom})`;
-    }
-
-    function openModal(url) {
-      if (!url) return;
-      modalImg.src = url;
-      imageModal.classList.add('active');
-    }
-
-    function closeModal() {
-      imageModal.classList.remove('active');
-    }
-
-    /* ==========================================================================
-       3. PPTX Export Handler
-       ========================================================================== */
-    function blobToDataURL(blob) {
+    // Helper: read file as base64 data URL
+    function blobToDataUrl(blob) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Failed to read image blob'));
+        reader.onerror = reject;
         reader.readAsDataURL(blob);
       });
     }
 
-    async function handleExportPptx() {
-      if (!calculatedPages || calculatedPages.length === 0) return;
-      if (typeof PptxGenJS === 'undefined') {
-        alert('PptxGenJS 模組載入中或離線無法載入，請確認網路連線。');
-        return;
-      }
-
-      exportPptxBtn.disabled = true;
-      const pptx = new PptxGenJS();
-      
-      // Define A4 Portrait Layout: 210mm x 297mm in inches
-      pptx.defineLayout({
-        name: 'A4_PORTRAIT',
-        width: 210 * MM_TO_INCH,
-        height: 297 * MM_TO_INCH
-      });
-      pptx.layout = 'A4_PORTRAIT';
-
-      const totalPages = calculatedPages.length;
-
-      try {
-        for (let pIdx = 0; pIdx < totalPages; pIdx++) {
-          updateProgress('正在產生 PPTX 簡報投影片...', pIdx + 1, totalPages);
-          const page = calculatedPages[pIdx];
-          const slide = pptx.addSlide();
-
-          for (const el of page.elements) {
-            if (el.type === 'title') {
-              slide.addText(el.text, {
-                x: el.xMm * MM_TO_INCH,
-                y: el.yMm * MM_TO_INCH,
-                w: el.widthMm * MM_TO_INCH,
-                h: el.heightMm * MM_TO_INCH,
-                fontSize: 15,
-                bold: true,
-                underline: { style: 'sng' },
-                color: '111827',
-                fontFace: 'Microsoft JhengHei',
-                valign: 'middle',
-                margin: 0
-              });
-            } else if (el.type === 'photo') {
-              let dataUrl = el.dataUrl;
-              if (!dataUrl && el.blob) {
-                dataUrl = await blobToDataURL(el.blob);
-              } else if (!dataUrl && el.file) {
-                dataUrl = await blobToDataURL(el.file);
-              }
-
-              if (dataUrl) {
-                slide.addImage({
-                  data: dataUrl,
-                  x: el.xMm * MM_TO_INCH,
-                  y: el.yMm * MM_TO_INCH,
-                  w: el.widthMm * MM_TO_INCH,
-                  h: el.heightMm * MM_TO_INCH,
-                  sizing: {
-                    type: 'cover',
-                    w: el.widthMm * MM_TO_INCH,
-                    h: el.heightMm * MM_TO_INCH
-                  }
-                });
-              }
-            }
-          }
-        }
-
-        const exportFileName = `${currentFolderName}_維修照片排版.pptx`;
-        updateProgress('正在儲存簡報檔案...', totalPages, totalPages);
-        await pptx.writeFile({ fileName: exportFileName });
-      } catch (err) {
-        console.error('PPTX Export Error:', err);
-        alert('匯出簡報失敗: ' + err.message);
-      } finally {
-        hideProgress();
-        exportPptxBtn.disabled = false;
-      }
+    // Is valid image file extension
+    function isImageFile(fileName) {
+      return /\.(jpe?g|png|webp|gif|bmp)$/i.test(fileName);
     }
 
-    /* ==========================================================================
-       4. Event Listeners & Drag/Drop
-       ========================================================================== */
-    selectFolderBtn.addEventListener('click', async () => {
-      if (window.showDirectoryPicker) {
-        try {
-          const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-          loadedEvents = await scanDirectoryPicker(dirHandle);
-          renderPreview();
-        } catch (err) {
-          if (err.name !== 'AbortError') {
-            console.warn('showDirectoryPicker failed, falling back to file input:', err);
-            fileInputFallback.click();
-          }
+    // Handle Folder Selection via File System Access API
+    btnSelectFolder.addEventListener('click', async () => {
+      try {
+        if (!window.showDirectoryPicker) {
+          alert('您的瀏覽器不支援直接選取資料夾，請使用最新版 Google Chrome 或 Microsoft Edge。');
+          return;
         }
-      } else {
-        fileInputFallback.click();
-      }
-    });
 
-    fileInputFallback.addEventListener('change', async (e) => {
-      if (e.target.files && e.target.files.length > 0) {
-        loadedEvents = await scanFileList(e.target.files);
-        renderPreview();
-      }
-    });
+        const dirHandle = await window.showDirectoryPicker();
+        rootFolderName = dirHandle.name;
+        showLoading('正在讀取照片資料夾...');
 
-    scaleRatioInput.addEventListener('input', () => {
-      renderPreview();
-    });
+        // Clear existing state
+        photoUrlMap.forEach(url => URL.revokeObjectURL(url));
+        photoBlobMap.clear();
+        photoUrlMap.clear();
+        loadedRepairEvents = [];
 
-    exportPptxBtn.addEventListener('click', handleExportPptx);
+        // Scan directory entries
+        const subDirs = [];
+        const rootImageFiles = [];
 
-    // Drag and Drop
-    dropzone.addEventListener('click', () => selectFolderBtn.click());
-
-    window.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dropzone.classList.add('dragover');
-    });
-
-    window.addEventListener('dragleave', (e) => {
-      if (e.target === dropzone || e.clientX === 0 || e.clientY === 0) {
-        dropzone.classList.remove('dragover');
-      }
-    });
-
-    window.addEventListener('drop', async (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('dragover');
-
-      if (e.dataTransfer.items) {
-        const items = Array.from(e.dataTransfer.items);
-        const entries = [];
-        for (const item of items) {
-          if (item.webkitGetAsEntry) {
-            const entry = item.webkitGetAsEntry();
-            if (entry) entries.push(entry);
+        for await (const [name, handle] of dirHandle.entries()) {
+          if (handle.kind === 'directory') {
+            subDirs.push({ name, handle });
+          } else if (handle.kind === 'file' && isImageFile(name)) {
+            rootImageFiles.push({ name, handle });
           }
         }
 
-        if (entries.length > 0) {
-          // Recursive scanner for DataTransferEntry
-          const files = [];
-          async function readEntry(entry, path = '') {
-            if (entry.isFile) {
-              return new Promise(resolve => {
-                entry.file(f => {
-                  Object.defineProperty(f, 'webkitRelativePath', {
-                    value: path ? `${path}/${f.name}` : f.name
-                  });
-                  files.push(f);
-                  resolve();
+        if (subDirs.length > 0) {
+          // Multi-event folder: each subfolder is a Repair Event
+          const sortedDirs = naturalSort(subDirs, d => d.name);
+
+          for (const dir of sortedDirs) {
+            const photos = [];
+            for await (const [fileName, fileHandle] of dir.handle.entries()) {
+              if (fileHandle.kind === 'file' && isImageFile(fileName)) {
+                const file = await fileHandle.getFile();
+                const photoId = `${dir.name}/${fileName}`;
+                const { width, height, url } = await getImageDimensions(file);
+                const dataUrl = await blobToDataUrl(file);
+
+                photoBlobMap.set(photoId, dataUrl);
+                photoUrlMap.set(photoId, url);
+
+                photos.push({
+                  id: photoId,
+                  name: fileName,
+                  width,
+                  height
                 });
-              });
-            } else if (entry.isDirectory) {
-              const reader = entry.createReader();
-              return new Promise(resolve => {
-                reader.readEntries(async subEntries => {
-                  for (const sub of subEntries) {
-                    await readEntry(sub, path ? `${path}/${entry.name}` : entry.name);
-                  }
-                  resolve();
-                });
+              }
+            }
+
+            if (photos.length > 0) {
+              // Sort photos naturally within event
+              const sortedPhotos = naturalSort(photos, p => p.name);
+              loadedRepairEvents.push({
+                title: dir.name,
+                photos: sortedPhotos
               });
             }
           }
+        } else if (rootImageFiles.length > 0) {
+          // Single-event fallback: root folder contains photos directly
+          const photos = [];
+          const sortedFiles = naturalSort(rootImageFiles, f => f.name);
 
-          for (const ent of entries) {
-            await readEntry(ent, '');
+          for (const item of sortedFiles) {
+            const file = await item.handle.getFile();
+            const photoId = item.name;
+            const { width, height, url } = await getImageDimensions(file);
+            const dataUrl = await blobToDataUrl(file);
+
+            photoBlobMap.set(photoId, dataUrl);
+            photoUrlMap.set(photoId, url);
+
+            photos.push({
+              id: photoId,
+              name: item.name,
+              width,
+              height
+            });
           }
 
-          if (files.length > 0) {
-            loadedEvents = await scanFileList(files);
-            renderPreview();
-          }
+          loadedRepairEvents.push({
+            title: rootFolderName,
+            photos
+          });
+        }
+
+        hideLoading();
+
+        if (loadedRepairEvents.length === 0) {
+          alert('所選資料夾中未找到任何照片！');
           return;
         }
-      }
 
-      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        loadedEvents = await scanFileList(e.dataTransfer.files);
-        renderPreview();
+        // Enable Export
+        btnExportPptx.disabled = false;
+        renderLayoutPreview();
+
+      } catch (err) {
+        hideLoading();
+        if (err.name !== 'AbortError') {
+          console.error(err);
+          alert('讀取資料夾時發生錯誤: ' + err.message);
+        }
+      }
+    });
+
+    // Render Preview
+    function renderLayoutPreview() {
+      if (loadedRepairEvents.length === 0) return;
+
+      const pages = computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
+
+      // Update stats
+      const totalPhotos = loadedRepairEvents.reduce((sum, e) => sum + e.photos.length, 0);
+      statusMessage.textContent = `已載入「${rootFolderName}」`;
+      statsBadges.style.display = 'flex';
+      badgeEvents.textContent = `事件: ${loadedRepairEvents.length}`;
+      badgePhotos.textContent = `照片: ${totalPhotos}`;
+      badgePages.textContent = `頁數: ${pages.length} 頁`;
+
+      emptyState.style.display = 'none';
+      pagesGrid.style.display = 'grid';
+      pagesGrid.innerHTML = '';
+
+      pages.forEach((page, idx) => {
+        const card = document.createElement('div');
+        card.className = 'layout-page-card';
+
+        const label = document.createElement('div');
+        label.className = 'page-number-label';
+        label.textContent = `第 ${idx + 1} 頁 / 共 ${pages.length} 頁`;
+        card.appendChild(label);
+
+        const pageEl = document.createElement('div');
+        pageEl.className = 'layout-page';
+
+        const inner = document.createElement('div');
+        inner.className = 'layout-page-inner';
+
+        // Page dimensions in mm: 210 x 297
+        const pageWidth = page.widthMm || 210;
+        const pageHeight = page.heightMm || 297;
+
+        for (const item of page.items) {
+          if (item.type === 'title') {
+            const titleEl = document.createElement('div');
+            titleEl.className = 'page-title-item';
+            titleEl.textContent = item.text;
+            titleEl.style.left = `${(item.x / pageWidth) * 100}%`;
+            titleEl.style.top = `${(item.y / pageHeight) * 100}%`;
+            titleEl.style.width = `${(item.width / pageWidth) * 100}%`;
+            titleEl.style.height = `${(item.height / pageHeight) * 100}%`;
+            inner.appendChild(titleEl);
+          } else if (item.type === 'photo') {
+            const photoEl = document.createElement('div');
+            photoEl.className = 'page-photo-item';
+            photoEl.style.left = `${(item.x / pageWidth) * 100}%`;
+            photoEl.style.top = `${(item.y / pageHeight) * 100}%`;
+            photoEl.style.width = `${(item.width / pageWidth) * 100}%`;
+            photoEl.style.height = `${(item.height / pageHeight) * 100}%`;
+
+            const img = document.createElement('img');
+            img.src = photoUrlMap.get(item.photoId) || '';
+            img.alt = item.name;
+            img.loading = 'lazy';
+            photoEl.appendChild(img);
+
+            inner.appendChild(photoEl);
+          }
+        }
+
+        pageEl.appendChild(inner);
+        card.appendChild(pageEl);
+        pagesGrid.appendChild(card);
+      });
+    }
+
+    // Slider Event
+    photoAreaSlider.addEventListener('input', (e) => {
+      currentPhotoAreaCm2 = parseInt(e.target.value, 10);
+      photoAreaValue.textContent = `${currentPhotoAreaCm2} cm²`;
+      renderLayoutPreview();
+    });
+
+    // Export PPTX
+    btnExportPptx.addEventListener('click', async () => {
+      if (loadedRepairEvents.length === 0) return;
+
+      try {
+        showLoading('正在產生 A4 簡報檔 (PPTX)...');
+        const pages = computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
+
+        await exportPptx(pages, photoBlobMap, {
+          rootFolderName: rootFolderName,
+          PptxGenJSClass: window.PptxGenJS,
+          outputType: 'download'
+        });
+
+        hideLoading();
+      } catch (err) {
+        hideLoading();
+        console.error(err);
+        alert('匯出簡報時發生錯誤: ' + err.message);
       }
     });
   </script>

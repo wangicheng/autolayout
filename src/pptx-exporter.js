@@ -1,94 +1,154 @@
 /**
- * Presentation Exporter Module
- * Translates LayoutPage structures into PptxGenJS calls with millimeter-to-inch conversion
- * and raw blob preservation.
+ * PPTX Exporter for Vehicle Maintenance Photo Formatter (Mom Tool)
+ * Exports high-fidelity A4 portrait presentations using PptxGenJS
+ * preserving original image binaries and exact layout coordinates.
  */
 
-export const MM_TO_INCH = 1 / 25.4;
-
-export function mmToInches(mm) {
-  return mm * MM_TO_INCH;
+/**
+ * Converts millimeters to inches (PowerPoint unit)
+ * @param {number} mm
+ * @returns {number}
+ */
+export function mmToInch(mm) {
+  return mm / 25.4;
 }
 
 /**
- * Converts a Blob or File into a base64 Data URL without Canvas re-encoding
- * @param {Blob|File} blob
- * @returns {Promise<string>}
+ * Formats standard presentation output file name
+ * @param {string} folderName
+ * @returns {string}
  */
-export function blobToDataURL(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Failed to read image blob as Data URL'));
-    reader.readAsDataURL(blob);
-  });
+export function formatFileName(folderName) {
+  const sanitized = (folderName || '').trim();
+  return sanitized ? `${sanitized}_維修照片排版.pptx` : '維修照片排版.pptx';
 }
 
 /**
- * Builds PPTX slide generation commands from LayoutPages
- * @param {Array<import('./layout-engine.js').LayoutPage>} pages
- * @param {Object} pptx PptxGenJS instance
- * @param {Function} [onProgress] Progress callback (current, total)
+ * Builds intermediate presentation data from layout pages and photo binary/data URLs.
+ * @param {Array<Object>} layoutPages
+ * @param {Object|Map} photoDataMap - maps photoId to base64 or blob URL or ArrayBuffer
+ * @returns {{ widthInches: number, heightInches: number, slides: Array }}
  */
-export async function exportLayoutToPptx(pages, pptx, onProgress) {
-  // Define A4 Portrait Layout: 210mm x 297mm in inches
-  pptx.defineLayout({
-    name: 'A4_PORTRAIT',
-    width: 210 * MM_TO_INCH,
-    height: 297 * MM_TO_INCH
-  });
-  pptx.layout = 'A4_PORTRAIT';
+export function buildPresentationData(layoutPages, photoDataMap) {
+  const slides = [];
 
-  const totalPages = pages.length;
+  for (const page of layoutPages) {
+    const slideItems = [];
 
-  for (let pIdx = 0; pIdx < totalPages; pIdx++) {
-    const page = pages[pIdx];
-    const slide = pptx.addSlide();
-
-    for (const el of page.elements) {
-      if (el.type === 'title') {
-        slide.addText(el.text, {
-          x: mmToInches(el.xMm),
-          y: mmToInches(el.yMm),
-          w: mmToInches(el.widthMm),
-          h: mmToInches(el.heightMm),
-          fontSize: 15,
-          bold: true,
-          underline: { style: 'sng' },
-          color: '111827',
-          fontFace: 'Microsoft JhengHei',
-          valign: 'middle',
-          margin: 0
+    for (const item of page.items) {
+      if (item.type === 'title') {
+        slideItems.push({
+          type: 'text',
+          text: item.text,
+          x: mmToInch(item.x),
+          y: mmToInch(item.y),
+          w: mmToInch(item.width),
+          h: mmToInch(item.height),
+          options: {
+            fontSize: 13,
+            bold: true,
+            underline: true,
+            color: '000000',
+            margin: 0,
+            valign: 'middle'
+          }
         });
-      } else if (el.type === 'photo') {
-        let imageData = el.dataUrl;
+      } else if (item.type === 'photo') {
+        const photoData = (photoDataMap instanceof Map)
+          ? photoDataMap.get(item.photoId)
+          : (photoDataMap[item.photoId] || photoDataMap[item.name]);
 
-        // If dataUrl not pre-cached, read directly from raw blob
-        if (!imageData && el.blob) {
-          imageData = await blobToDataURL(el.blob);
-        } else if (!imageData && el.file) {
-          imageData = await blobToDataURL(el.file);
-        }
-
-        if (imageData) {
-          slide.addImage({
-            data: imageData,
-            x: mmToInches(el.xMm),
-            y: mmToInches(el.yMm),
-            w: mmToInches(el.widthMm),
-            h: mmToInches(el.heightMm),
-            sizing: {
-              type: 'cover',
-              w: mmToInches(el.widthMm),
-              h: mmToInches(el.heightMm)
-            }
-          });
-        }
+        slideItems.push({
+          type: 'image',
+          data: photoData,
+          x: mmToInch(item.x),
+          y: mmToInch(item.y),
+          w: mmToInch(item.width),
+          h: mmToInch(item.height),
+          name: item.name
+        });
       }
     }
 
-    if (onProgress) {
-      onProgress(pIdx + 1, totalPages);
+    slides.push({
+      pageIndex: page.pageIndex,
+      items: slideItems
+    });
+  }
+
+  return {
+    widthInches: mmToInch(210),
+    heightInches: mmToInch(297),
+    slides
+  };
+}
+
+/**
+ * Exports presentation to PPTX using PptxGenJS instance.
+ * @param {Array<Object>} layoutPages
+ * @param {Object|Map} photoDataMap
+ * @param {Object} [options]
+ * @returns {Promise<any>}
+ */
+export async function exportPptx(layoutPages, photoDataMap, options = {}) {
+  const {
+    rootFolderName = '維修照片',
+    PptxGenJSClass = (typeof window !== 'undefined' ? window.PptxGenJS : null),
+    outputType = 'download' // 'download' | 'blob' | 'nodebuffer'
+  } = options;
+
+  if (!PptxGenJSClass) {
+    throw new Error('PptxGenJS library is required for PPTX export.');
+  }
+
+  const pptx = new PptxGenJSClass();
+
+  // Define standard A4 portrait layout (210mm x 297mm in inches)
+  const a4WidthInches = mmToInch(210);
+  const a4HeightInches = mmToInch(297);
+
+  pptx.defineLayout({
+    name: 'A4_PORTRAIT',
+    width: a4WidthInches,
+    height: a4HeightInches
+  });
+  pptx.layout = 'A4_PORTRAIT';
+
+  const presentationData = buildPresentationData(layoutPages, photoDataMap);
+
+  for (const slideData of presentationData.slides) {
+    const slide = pptx.addSlide();
+
+    for (const item of slideData.items) {
+      if (item.type === 'text') {
+        slide.addText(item.text, {
+          x: item.x,
+          y: item.y,
+          w: item.w,
+          h: item.h,
+          ...item.options
+        });
+      } else if (item.type === 'image' && item.data) {
+        slide.addImage({
+          data: item.data,
+          x: item.x,
+          y: item.y,
+          w: item.w,
+          h: item.h
+        });
+      }
     }
   }
+
+  const filename = formatFileName(rootFolderName);
+
+  if (outputType === 'download') {
+    return await pptx.writeFile({ fileName: filename });
+  } else if (outputType === 'blob') {
+    return await pptx.write({ outputType: 'blob' });
+  } else if (outputType === 'nodebuffer') {
+    return await pptx.write({ outputType: 'nodebuffer' });
+  }
+
+  return pptx;
 }

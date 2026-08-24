@@ -1,0 +1,3 @@
+# Equal photo area with 2D geometric bin-packing layout
+
+To ensure all truck repair photos receive equal visual prominence regardless of their original orientation (landscape vs. portrait) while minimizing total A4 page count, the application sizes every photo to an identical surface area (\(w = \sqrt{A \cdot r}, h = \sqrt{A / r}\)) controlled by a square centimeter area slider (\(20\text{ cm}^2 \sim 120\text{ cm}^2\)) and arranges photos into tight 2D geometric clusters using bin-packing heuristics with fixed 2mm spacing without enforcing rigid horizontal row stretching or photo chronological sequence.
