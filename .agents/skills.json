@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "path": "skills/skills/engineering",
+      "exclude": ["deprecated-.*"]
+    },
+    {
+      "path": "skills/skills/productivity"
+    }
+  ]
+}
