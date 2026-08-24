@@ -363,18 +363,298 @@
     <div id="loadingText" style="font-weight: 600; font-size: 1.1rem;">處理中...</div>
   </div>
 
-  <script type="module">
-    import { computeLayout, naturalSort } from './src/layout-engine.js';
-    import { exportPptx, formatFileName } from './src/pptx-exporter.js';
+  <script>
+    // --- Layout Engine (Inlined for direct file:/// execution without CORS) ---
+    function naturalSort(items, keySelector = (x) => x) {
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+      return [...items].sort((a, b) => collator.compare(keySelector(a), keySelector(b)));
+    }
 
-    // State
+    function calculatePhotoDimensions(widthPx, heightPx, targetAreaMm2, maxPrintableWidthMm = 190) {
+      const r = (widthPx && heightPx) ? (widthPx / heightPx) : 1;
+      let w = Math.sqrt(targetAreaMm2 * r);
+      let h = Math.sqrt(targetAreaMm2 / r);
+
+      if (w > maxPrintableWidthMm) {
+        w = maxPrintableWidthMm;
+        h = maxPrintableWidthMm / r;
+      }
+
+      return { w, h, aspectRatio: r };
+    }
+
+    function packPhotoShelves(photos, maxPrintableWidthMm = 190, photoSpacingMm = 2) {
+      const shelves = [];
+      let currentShelf = [];
+      let currentShelfWidth = 0;
+
+      for (const photo of photos) {
+        const neededWidth = currentShelf.length === 0 ? photo.w : currentShelfWidth + photoSpacingMm + photo.w;
+        if (neededWidth <= maxPrintableWidthMm + 0.01 || currentShelf.length === 0) {
+          currentShelf.push(photo);
+          currentShelfWidth = neededWidth;
+        } else {
+          const shelfHeight = Math.max(...currentShelf.map(p => p.h));
+          shelves.push({
+            photos: currentShelf,
+            shelfWidth: currentShelfWidth,
+            shelfHeight
+          });
+          currentShelf = [photo];
+          currentShelfWidth = photo.w;
+        }
+      }
+
+      if (currentShelf.length > 0) {
+        const shelfHeight = Math.max(...currentShelf.map(p => p.h));
+        shelves.push({
+          photos: currentShelf,
+          shelfWidth: currentShelfWidth,
+          shelfHeight
+        });
+      }
+
+      return shelves;
+    }
+
+    function computeLayout(repairEvents, options = {}) {
+      const {
+        photoAreaCm2 = 45,
+        photoAreaMm2 = photoAreaCm2 * 100,
+        pageWidthMm = 210,
+        pageHeightMm = 297,
+        marginMm = 10,
+        photoSpacingMm = 2,
+        interEventSpacingMm = 6,
+        titleHeightMm = 8,
+        titleSpacingMm = 2
+      } = options;
+
+      const printableWidth = pageWidthMm - 2 * marginMm; // 190mm
+      const yMin = marginMm; // 10mm
+      const yMax = pageHeightMm - marginMm; // 287mm
+
+      const sortedEvents = naturalSort(repairEvents, e => e.title);
+      const pages = [];
+
+      function createNewPage() {
+        const pageIndex = pages.length;
+        const newPage = {
+          pageIndex,
+          widthMm: pageWidthMm,
+          heightMm: pageHeightMm,
+          marginMm,
+          items: []
+        };
+        pages.push(newPage);
+        return newPage;
+      }
+
+      let currentPage = null;
+      let currentY = yMin;
+
+      for (const event of sortedEvents) {
+        const sizedPhotos = (event.photos || []).map(p => {
+          const { w, h, aspectRatio } = calculatePhotoDimensions(p.width, p.height, photoAreaMm2, printableWidth);
+          return { ...p, w, h, aspectRatio };
+        });
+
+        const shelves = packPhotoShelves(sizedPhotos, printableWidth, photoSpacingMm);
+        const firstShelfHeight = shelves.length > 0 ? shelves[0].shelfHeight : 0;
+
+        if (!currentPage) {
+          currentPage = createNewPage();
+          currentY = yMin;
+        } else {
+          const requiredSpace = interEventSpacingMm + titleHeightMm + titleSpacingMm + firstShelfHeight;
+          if (currentY + requiredSpace > yMax) {
+            currentPage = createNewPage();
+            currentY = yMin;
+          } else {
+            currentY += interEventSpacingMm;
+          }
+        }
+
+        currentPage.items.push({
+          type: 'title',
+          text: event.title,
+          x: marginMm,
+          y: currentY,
+          width: printableWidth,
+          height: titleHeightMm,
+          isContinuation: false,
+          eventTitle: event.title
+        });
+        currentY += titleHeightMm + titleSpacingMm;
+
+        for (let sIdx = 0; sIdx < shelves.length; sIdx++) {
+          const shelf = shelves[sIdx];
+
+          if (currentY + shelf.shelfHeight > yMax && currentY > yMin + titleHeightMm + titleSpacingMm) {
+            currentPage = createNewPage();
+            currentY = yMin;
+
+            currentPage.items.push({
+              type: 'title',
+              text: `${event.title} (續)`,
+              x: marginMm,
+              y: currentY,
+              width: printableWidth,
+              height: titleHeightMm,
+              isContinuation: true,
+              eventTitle: event.title
+            });
+            currentY += titleHeightMm + titleSpacingMm;
+          }
+
+          const rowLeft = marginMm + (printableWidth - shelf.shelfWidth) / 2;
+          let photoX = rowLeft;
+
+          for (const photo of shelf.photos) {
+            const photoY = currentY + (shelf.shelfHeight - photo.h) / 2;
+            currentPage.items.push({
+              type: 'photo',
+              photoId: photo.id,
+              name: photo.name,
+              x: photoX,
+              y: photoY,
+              width: photo.w,
+              height: photo.h,
+              eventTitle: event.title
+            });
+            photoX += photo.w + photoSpacingMm;
+          }
+
+          currentY += shelf.shelfHeight + photoSpacingMm;
+        }
+      }
+
+      return pages;
+    }
+
+    // --- PPTX Exporter (Inlined) ---
+    function mmToInch(mm) {
+      return mm / 25.4;
+    }
+
+    function formatFileName(folderName) {
+      const sanitized = (folderName || '').trim();
+      return sanitized ? `${sanitized}_維修照片排版.pptx` : '維修照片排版.pptx';
+    }
+
+    function buildPresentationData(layoutPages, photoDataMap) {
+      const slides = [];
+      for (const page of layoutPages) {
+        const slideItems = [];
+        for (const item of page.items) {
+          if (item.type === 'title') {
+            slideItems.push({
+              type: 'text',
+              text: item.text,
+              x: mmToInch(item.x),
+              y: mmToInch(item.y),
+              w: mmToInch(item.width),
+              h: mmToInch(item.height),
+              options: {
+                fontSize: 13,
+                bold: true,
+                underline: true,
+                color: '000000',
+                margin: 0,
+                valign: 'middle'
+              }
+            });
+          } else if (item.type === 'photo') {
+            const photoData = (photoDataMap instanceof Map)
+              ? photoDataMap.get(item.photoId)
+              : (photoDataMap[item.photoId] || photoDataMap[item.name]);
+
+            slideItems.push({
+              type: 'image',
+              data: photoData,
+              x: mmToInch(item.x),
+              y: mmToInch(item.y),
+              w: mmToInch(item.width),
+              h: mmToInch(item.height),
+              name: item.name
+            });
+          }
+        }
+        slides.push({
+          pageIndex: page.pageIndex,
+          items: slideItems
+        });
+      }
+      return {
+        widthInches: mmToInch(210),
+        heightInches: mmToInch(297),
+        slides
+      };
+    }
+
+    async function exportPptx(layoutPages, photoDataMap, options = {}) {
+      const {
+        rootFolderName = '維修照片',
+        PptxGenJSClass = (typeof window !== 'undefined' ? window.PptxGenJS : null),
+        outputType = 'download'
+      } = options;
+
+      if (!PptxGenJSClass) {
+        throw new Error('PptxGenJS library is required for PPTX export.');
+      }
+
+      const pptx = new PptxGenJSClass();
+      const a4WidthInches = mmToInch(210);
+      const a4HeightInches = mmToInch(297);
+
+      pptx.defineLayout({
+        name: 'A4_PORTRAIT',
+        width: a4WidthInches,
+        height: a4HeightInches
+      });
+      pptx.layout = 'A4_PORTRAIT';
+
+      const presentationData = buildPresentationData(layoutPages, photoDataMap);
+
+      for (const slideData of presentationData.slides) {
+        const slide = pptx.addSlide();
+        for (const item of slideData.items) {
+          if (item.type === 'text') {
+            slide.addText(item.text, {
+              x: item.x,
+              y: item.y,
+              w: item.w,
+              h: item.h,
+              ...item.options
+            });
+          } else if (item.type === 'image' && item.data) {
+            slide.addImage({
+              data: item.data,
+              x: item.x,
+              y: item.y,
+              w: item.w,
+              h: item.h
+            });
+          }
+        }
+      }
+
+      const filename = formatFileName(rootFolderName);
+      if (outputType === 'download') {
+        return await pptx.writeFile({ fileName: filename });
+      } else if (outputType === 'blob') {
+        return await pptx.write({ outputType: 'blob' });
+      }
+      return pptx;
+    }
+
+    // --- UI Controller State & Handlers ---
     let rootFolderName = '';
     let loadedRepairEvents = [];
     let photoBlobMap = new Map();
     let photoUrlMap = new Map();
     let currentPhotoAreaCm2 = 45;
 
-    // DOM Elements
     const btnSelectFolder = document.getElementById('btnSelectFolder');
     const btnExportPptx = document.getElementById('btnExportPptx');
     const photoAreaSlider = document.getElementById('photoAreaSlider');
@@ -398,9 +678,8 @@
       loadingOverlay.style.display = 'none';
     }
 
-    // Helper: read image dimensions from Blob
     function getImageDimensions(blob) {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
@@ -413,7 +692,6 @@
       });
     }
 
-    // Helper: read file as base64 data URL
     function blobToDataUrl(blob) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -423,12 +701,10 @@
       });
     }
 
-    // Is valid image file extension
     function isImageFile(fileName) {
       return /\.(jpe?g|png|webp|gif|bmp)$/i.test(fileName);
     }
 
-    // Handle Folder Selection via File System Access API
     btnSelectFolder.addEventListener('click', async () => {
       try {
         if (!window.showDirectoryPicker) {
@@ -440,13 +716,11 @@
         rootFolderName = dirHandle.name;
         showLoading('正在讀取照片資料夾...');
 
-        // Clear existing state
         photoUrlMap.forEach(url => URL.revokeObjectURL(url));
         photoBlobMap.clear();
         photoUrlMap.clear();
         loadedRepairEvents = [];
 
-        // Scan directory entries
         const subDirs = [];
         const rootImageFiles = [];
 
@@ -459,7 +733,6 @@
         }
 
         if (subDirs.length > 0) {
-          // Multi-event folder: each subfolder is a Repair Event
           const sortedDirs = naturalSort(subDirs, d => d.name);
 
           for (const dir of sortedDirs) {
@@ -484,7 +757,6 @@
             }
 
             if (photos.length > 0) {
-              // Sort photos naturally within event
               const sortedPhotos = naturalSort(photos, p => p.name);
               loadedRepairEvents.push({
                 title: dir.name,
@@ -493,7 +765,6 @@
             }
           }
         } else if (rootImageFiles.length > 0) {
-          // Single-event fallback: root folder contains photos directly
           const photos = [];
           const sortedFiles = naturalSort(rootImageFiles, f => f.name);
 
@@ -527,7 +798,6 @@
           return;
         }
 
-        // Enable Export
         btnExportPptx.disabled = false;
         renderLayoutPreview();
 
@@ -540,14 +810,12 @@
       }
     });
 
-    // Render Preview
     function renderLayoutPreview() {
       if (loadedRepairEvents.length === 0) return;
 
       const pages = computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
-
-      // Update stats
       const totalPhotos = loadedRepairEvents.reduce((sum, e) => sum + e.photos.length, 0);
+
       statusMessage.textContent = `已載入「${rootFolderName}」`;
       statsBadges.style.display = 'flex';
       badgeEvents.textContent = `事件: ${loadedRepairEvents.length}`;
@@ -573,7 +841,6 @@
         const inner = document.createElement('div');
         inner.className = 'layout-page-inner';
 
-        // Page dimensions in mm: 210 x 297
         const pageWidth = page.widthMm || 210;
         const pageHeight = page.heightMm || 297;
 
@@ -611,14 +878,12 @@
       });
     }
 
-    // Slider Event
     photoAreaSlider.addEventListener('input', (e) => {
       currentPhotoAreaCm2 = parseInt(e.target.value, 10);
       photoAreaValue.textContent = `${currentPhotoAreaCm2} cm²`;
       renderLayoutPreview();
     });
 
-    // Export PPTX
     btnExportPptx.addEventListener('click', async () => {
       if (loadedRepairEvents.length === 0) return;
 
