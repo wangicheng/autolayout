@@ -24,11 +24,16 @@ export function naturalCompare(a, b) {
   return collator.compare(String(a || ''), String(b || ''));
 }
 
-export function naturalSort(arr, keyFn) {
-  if (!keyFn) {
+export function naturalSort(arr, keyExtractor) {
+  if (!keyExtractor) {
     return [...arr].sort(naturalCompare);
   }
-  return [...arr].sort((a, b) => collator.compare(String(keyFn(a) || ''), String(keyFn(b) || '')));
+  return [...arr].sort((a, b) => collator.compare(String(keyExtractor(a) || ''), String(keyExtractor(b) || '')));
+}
+
+export function calculateMaxPhotosPerRow(printableWidthMm, targetHeightMm) {
+  // Prevent overcrowding at small scale ratios (e.g. max 5-6 at 40mm, max 3-4 at 85mm)
+  return Math.max(2, Math.min(6, Math.floor(printableWidthMm / (targetHeightMm * 0.75))));
 }
 
 /**
@@ -39,107 +44,104 @@ export function naturalSort(arr, keyFn) {
  * @param {number} options.printableWidth Usable page width in mm (e.g. 186mm)
  * @param {number} options.photoSpacing Spacing between photos in mm (e.g. 4mm)
  * @param {number} options.scaleRatio Target row height in mm (40mm-85mm)
- * @param {number} [options.maxPhotosPerRow=4] Maximum photos allowed per row guardrail
+ * @param {number} [options.maxPhotosPerRow] Maximum photos allowed per row guardrail
  * @returns {Array<{photos: Array, heightMm: number, isJustified: boolean}>}
  */
-export function computePhotoRows(photos, options) {
+export function computePhotoRows(photos, options = {}) {
   const printableWidth = options.printableWidth ?? (PAGE_WIDTH_MM - (DEFAULT_MARGIN_MM * 2));
   const photoSpacing = options.photoSpacing ?? DEFAULT_PHOTO_SPACING_MM;
   const scaleRatio = options.scaleRatio ?? DEFAULT_SCALE_RATIO_MM;
-  const maxPhotosPerRow = options.maxPhotosPerRow ?? 4;
+  const maxPhotosPerRow = options.maxPhotosPerRow ?? calculateMaxPhotosPerRow(printableWidth, scaleRatio);
 
   if (!photos || photos.length === 0) {
     return [];
   }
 
   const rows = [];
-  let i = 0;
-  const n = photos.length;
+  let photoIndex = 0;
+  const totalPhotos = photos.length;
 
-  while (i < n) {
-    const remaining = n - i;
-    const maxK = Math.min(remaining, maxPhotosPerRow);
+  while (photoIndex < totalPhotos) {
+    const remainingCount = totalPhotos - photoIndex;
+    const maxCandidateCount = Math.min(remainingCount, maxPhotosPerRow);
 
-    let bestK = 1;
-    let bestHeight = 0;
-    let bestDiff = Infinity;
+    let optimalCount = 1;
+    let optimalHeight = 0;
+    let minDifferenceFromTarget = Infinity;
     let isFullRow = false;
 
-    // Check candidate row sizes k = 1..maxK
-    for (let k = 1; k <= maxK; k++) {
-      const candidatePhotos = photos.slice(i, i + k);
-      const sumAspect = candidatePhotos.reduce((sum, p) => sum + (p.aspectRatio || 1.333), 0);
-      const totalSpacing = (k - 1) * photoSpacing;
-      const justifiedHeight = (printableWidth - totalSpacing) / sumAspect;
+    // Check candidate row sizes count = 1..maxCandidateCount
+    for (let count = 1; count <= maxCandidateCount; count++) {
+      const candidatePhotos = photos.slice(photoIndex, photoIndex + count);
+      const sumAspectRatio = candidatePhotos.reduce((sum, p) => sum + (p.aspectRatio || 1.333), 0);
+      const totalRowSpacing = (count - 1) * photoSpacing;
+      const justifiedHeight = (printableWidth - totalRowSpacing) / sumAspectRatio;
 
-      const diff = Math.abs(justifiedHeight - scaleRatio);
+      const difference = Math.abs(justifiedHeight - scaleRatio);
 
-      // If this is the trailing row (i + k === n), check if it makes sense to justify or cap
-      if (i + k === n) {
-        // If justifiedHeight is close to target or smaller, it can be a full justified row
+      // If this is the trailing chunk at end of event
+      if (photoIndex + count === totalPhotos) {
         if (justifiedHeight <= scaleRatio * 1.25) {
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            bestK = k;
-            bestHeight = justifiedHeight;
+          if (difference < minDifferenceFromTarget) {
+            minDifferenceFromTarget = difference;
+            optimalCount = count;
+            optimalHeight = justifiedHeight;
             isFullRow = true;
           }
         }
       } else {
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          bestK = k;
-          bestHeight = justifiedHeight;
+        if (difference < minDifferenceFromTarget) {
+          minDifferenceFromTarget = difference;
+          optimalCount = count;
+          optimalHeight = justifiedHeight;
           isFullRow = true;
         }
-        // If height dropped below target, this row is full
+        // When justified height drops below target height, the row is full
         if (justifiedHeight <= scaleRatio) {
           break;
         }
       }
     }
 
-    // Trailing row check: if at the end and bestHeight is excessively large or row is not full
-    const isTrailing = (i + bestK === n) && (bestHeight > scaleRatio * 1.25 || !isFullRow);
+    const isTrailingRow = (photoIndex + optimalCount === totalPhotos) && (optimalHeight > scaleRatio * 1.25 || !isFullRow);
+    const selectedPhotos = photos.slice(photoIndex, photoIndex + optimalCount);
 
-    const slicePhotos = photos.slice(i, i + bestK);
-
-    if (isTrailing) {
+    if (isTrailingRow) {
       // Trailing photos cap at target row height without overstretching
-      const trailingHeight = scaleRatio;
-      const rowPhotos = slicePhotos.map(p => {
-        const ar = p.aspectRatio || 1.333;
+      const trailingRowHeight = scaleRatio;
+      const rowPhotos = selectedPhotos.map(photo => {
+        const ar = photo.aspectRatio || 1.333;
         return {
-          ...p,
-          heightMm: trailingHeight,
-          widthMm: trailingHeight * ar
+          ...photo,
+          heightMm: trailingRowHeight,
+          widthMm: trailingRowHeight * ar
         };
       });
 
       rows.push({
         photos: rowPhotos,
-        heightMm: trailingHeight,
+        heightMm: trailingRowHeight,
         isJustified: false
       });
     } else {
-      // Justified row: all photos share equal height bestHeight, stretched to printableWidth
-      const rowPhotos = slicePhotos.map(p => {
-        const ar = p.aspectRatio || 1.333;
+      // Justified row: all photos share equal height optimalHeight, stretched to fill printableWidth
+      const rowPhotos = selectedPhotos.map(photo => {
+        const ar = photo.aspectRatio || 1.333;
         return {
-          ...p,
-          heightMm: bestHeight,
-          widthMm: bestHeight * ar
+          ...photo,
+          heightMm: optimalHeight,
+          widthMm: optimalHeight * ar
         };
       });
 
       rows.push({
         photos: rowPhotos,
-        heightMm: bestHeight,
+        heightMm: optimalHeight,
         isJustified: true
       });
     }
 
-    i += bestK;
+    photoIndex += optimalCount;
   }
 
   return rows;
@@ -163,7 +165,7 @@ export function computeLayoutPages(events, options = {}) {
   const intraEventSpacing = options.intraEventSpacing ?? DEFAULT_INTRA_EVENT_SPACING_MM;
   const interEventSpacing = options.interEventSpacing ?? DEFAULT_INTER_EVENT_SPACING_MM;
   const titleHeightMm = options.titleHeightMm ?? DEFAULT_TITLE_HEIGHT_MM;
-  const maxPhotosPerRow = options.maxPhotosPerRow ?? 4;
+  const maxPhotosPerRow = options.maxPhotosPerRow ?? calculateMaxPhotosPerRow(pageWidthMm - 2 * marginMm, scaleRatio);
   const compressionTolerance = options.compressionTolerance ?? DEFAULT_COMPRESSION_TOLERANCE;
 
   const printableWidth = pageWidthMm - (marginMm * 2);
@@ -178,7 +180,6 @@ export function computeLayoutPages(events, options = {}) {
 
   // Prepare all items (Titles and Rows) per event
   const eventPlan = sortedEvents.map(evt => {
-    // Natural sort photos within event
     const sortedPhotos = naturalSort(evt.photos || [], p => p.name || p.id);
     const rows = computePhotoRows(sortedPhotos, {
       printableWidth,
@@ -193,24 +194,29 @@ export function computeLayoutPages(events, options = {}) {
   });
 
   const pages = [];
-  let currentPageItems = []; // Array of { type, heightMm, spacingBeforeMm, data, isContinuation }
+  let currentPageItems = []; // Array of { type, heightMm, spacingBeforeMm, data, isContinuation, eventTitle, text }
   let currentUsedHeight = 0;
 
   function finalizePage() {
     if (currentPageItems.length === 0) return;
 
-    // Calculate actual total height
     const totalHeight = currentUsedHeight;
-    const needsCompression = totalHeight > printableHeight && totalHeight <= printableHeight * (1 + compressionTolerance + 0.001);
-    const scaleFactor = needsCompression ? (printableHeight / totalHeight) : 1.0;
+    const isOverflowing = totalHeight > printableHeight;
+    const canCompress = isOverflowing && totalHeight <= printableHeight * (1 + compressionTolerance + 0.001);
 
-    // Build placed elements with exact millimeter coordinates
+    // When adaptive compression is applied:
+    // Compress vertical spacing first, and scale row heights vertically while preserving full justified width.
+    let verticalScaleFactor = 1.0;
+    if (canCompress) {
+      verticalScaleFactor = printableHeight / totalHeight;
+    }
+
     let currentY = marginMm;
     const elements = [];
 
     for (const item of currentPageItems) {
-      const scaledSpacing = item.spacingBeforeMm * scaleFactor;
-      const scaledHeight = item.heightMm * scaleFactor;
+      const scaledSpacing = item.spacingBeforeMm * verticalScaleFactor;
+      const scaledHeight = item.heightMm * verticalScaleFactor;
       currentY += scaledSpacing;
 
       if (item.type === 'title') {
@@ -228,28 +234,25 @@ export function computeLayoutPages(events, options = {}) {
       } else if (item.type === 'row') {
         const row = item.data;
         let currentX = marginMm;
-        const rowPhotos = [];
 
-        // If row height is scaled by compression, adjust photo dimensions proportionally
+        // If justified, photos fill printable width exactly.
+        // If trailing, photos use their width based on height and aspect ratio.
         for (let pIdx = 0; pIdx < row.photos.length; pIdx++) {
           const photo = row.photos[pIdx];
-          const photoWidth = photo.widthMm * scaleFactor;
-          const photoHeight = photo.heightMm * scaleFactor;
+          const photoWidth = photo.widthMm; // Maintain full horizontal width for justified rows
 
-          const photoElement = {
+          elements.push({
             ...photo,
             type: 'photo',
             xMm: currentX,
             yMm: currentY,
             widthMm: photoWidth,
-            heightMm: photoHeight,
+            heightMm: scaledHeight,
             rowHeightMm: scaledHeight,
             isJustified: row.isJustified
-          };
-          rowPhotos.push(photoElement);
-          elements.push(photoElement);
+          });
 
-          currentX += photoWidth + (photoSpacing * scaleFactor);
+          currentX += photoWidth + photoSpacing;
         }
       }
 
@@ -273,13 +276,11 @@ export function computeLayoutPages(events, options = {}) {
   for (const evt of eventPlan) {
     if (!evt.rows || evt.rows.length === 0) continue;
 
-    let isFirstRowOfEvent = true;
     let eventHasStarted = false;
 
-    for (let rIdx = 0; rIdx < evt.rows.length; rIdx++) {
-      const row = evt.rows[rIdx];
+    for (let rowIndex = 0; rowIndex < evt.rows.length; rowIndex++) {
+      const row = evt.rows[rowIndex];
 
-      // If event has not started yet on this or previous page, we need to place the primary Event Title
       if (!eventHasStarted) {
         const spacingBeforeTitle = currentPageItems.length === 0 ? 0 : interEventSpacing;
         const titleItem = {
@@ -299,39 +300,28 @@ export function computeLayoutPages(events, options = {}) {
           spacingBeforeMm: spacingBeforeRow
         };
 
-        // We want at least Title + 1st Row together
         const requiredHeight = spacingBeforeTitle + titleHeightMm + spacingBeforeRow + row.heightMm;
 
-        // Check if Title + Row fit on current page
         if (currentUsedHeight + requiredHeight <= printableHeight * (1 + compressionTolerance)) {
-          // Fits on current page
           currentPageItems.push(titleItem);
           currentUsedHeight += spacingBeforeTitle + titleHeightMm;
 
           currentPageItems.push(rowItem);
           currentUsedHeight += spacingBeforeRow + row.heightMm;
           eventHasStarted = true;
-          isFirstRowOfEvent = false;
         } else {
-          // Break to fresh page
           if (currentPageItems.length > 0) {
             finalizePage();
           }
-          // On fresh page
-          const freshTitleItem = {
-            ...titleItem,
-            spacingBeforeMm: 0
-          };
+          const freshTitleItem = { ...titleItem, spacingBeforeMm: 0 };
           currentPageItems.push(freshTitleItem);
           currentUsedHeight += titleHeightMm;
 
           currentPageItems.push(rowItem);
           currentUsedHeight += spacingBeforeRow + row.heightMm;
           eventHasStarted = true;
-          isFirstRowOfEvent = false;
         }
       } else {
-        // Event has already started. We want to add the subsequent row
         const spacingBeforeRow = intraEventSpacing;
         const neededHeight = spacingBeforeRow + row.heightMm;
 
@@ -344,10 +334,8 @@ export function computeLayoutPages(events, options = {}) {
           });
           currentUsedHeight += neededHeight;
         } else {
-          // Break to fresh page and add continuation title
           finalizePage();
 
-          // On new page, add continuation title
           const continuationTitleItem = {
             type: 'title',
             text: `${evt.title} (續)`,
@@ -359,7 +347,6 @@ export function computeLayoutPages(events, options = {}) {
           currentPageItems.push(continuationTitleItem);
           currentUsedHeight += titleHeightMm;
 
-          // Add this row
           currentPageItems.push({
             type: 'row',
             data: row,
@@ -372,8 +359,6 @@ export function computeLayoutPages(events, options = {}) {
     }
   }
 
-  // Finalize any remaining items on last page
   finalizePage();
-
   return pages;
 }

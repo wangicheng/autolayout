@@ -631,13 +631,17 @@
       return collator.compare(String(a || ''), String(b || ''));
     }
 
-    function naturalSort(arr, keyFn) {
-      if (!keyFn) return [...arr].sort(naturalCompare);
-      return [...arr].sort((a, b) => collator.compare(String(keyFn(a) || ''), String(keyFn(b) || '')));
+    function naturalSort(arr, keyExtractor) {
+      if (!keyExtractor) return [...arr].sort(naturalCompare);
+      return [...arr].sort((a, b) => collator.compare(String(keyExtractor(a) || ''), String(keyExtractor(b) || '')));
     }
 
     function isImageFile(filename) {
       return /\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(filename);
+    }
+
+    function calculateMaxPhotosPerRow(printableWidthMm, targetHeightMm) {
+      return Math.max(2, Math.min(6, Math.floor(printableWidthMm / (targetHeightMm * 0.75))));
     }
 
     /**
@@ -647,44 +651,44 @@
       const printableWidth = options.printableWidth ?? (PAGE_WIDTH_MM - (DEFAULT_MARGIN_MM * 2));
       const photoSpacing = options.photoSpacing ?? DEFAULT_PHOTO_SPACING_MM;
       const scaleRatio = options.scaleRatio ?? DEFAULT_SCALE_RATIO_MM;
-      const maxPhotosPerRow = options.maxPhotosPerRow ?? 4;
+      const maxPhotosPerRow = options.maxPhotosPerRow ?? calculateMaxPhotosPerRow(printableWidth, scaleRatio);
 
       if (!photos || photos.length === 0) return [];
 
       const rows = [];
-      let i = 0;
-      const n = photos.length;
+      let photoIndex = 0;
+      const totalPhotos = photos.length;
 
-      while (i < n) {
-        const remaining = n - i;
-        const maxK = Math.min(remaining, maxPhotosPerRow);
+      while (photoIndex < totalPhotos) {
+        const remainingCount = totalPhotos - photoIndex;
+        const maxCandidateCount = Math.min(remainingCount, maxPhotosPerRow);
 
-        let bestK = 1;
-        let bestHeight = 0;
-        let bestDiff = Infinity;
+        let optimalCount = 1;
+        let optimalHeight = 0;
+        let minDifferenceFromTarget = Infinity;
         let isFullRow = false;
 
-        for (let k = 1; k <= maxK; k++) {
-          const candidatePhotos = photos.slice(i, i + k);
-          const sumAspect = candidatePhotos.reduce((sum, p) => sum + (p.aspectRatio || 1.333), 0);
-          const totalSpacing = (k - 1) * photoSpacing;
-          const justifiedHeight = (printableWidth - totalSpacing) / sumAspect;
-          const diff = Math.abs(justifiedHeight - scaleRatio);
+        for (let count = 1; count <= maxCandidateCount; count++) {
+          const candidatePhotos = photos.slice(photoIndex, photoIndex + count);
+          const sumAspectRatio = candidatePhotos.reduce((sum, p) => sum + (p.aspectRatio || 1.333), 0);
+          const totalRowSpacing = (count - 1) * photoSpacing;
+          const justifiedHeight = (printableWidth - totalRowSpacing) / sumAspectRatio;
+          const difference = Math.abs(justifiedHeight - scaleRatio);
 
-          if (i + k === n) {
+          if (photoIndex + count === totalPhotos) {
             if (justifiedHeight <= scaleRatio * 1.25) {
-              if (diff < bestDiff) {
-                bestDiff = diff;
-                bestK = k;
-                bestHeight = justifiedHeight;
+              if (difference < minDifferenceFromTarget) {
+                minDifferenceFromTarget = difference;
+                optimalCount = count;
+                optimalHeight = justifiedHeight;
                 isFullRow = true;
               }
             }
           } else {
-            if (diff < bestDiff) {
-              bestDiff = diff;
-              bestK = k;
-              bestHeight = justifiedHeight;
+            if (difference < minDifferenceFromTarget) {
+              minDifferenceFromTarget = difference;
+              optimalCount = count;
+              optimalHeight = justifiedHeight;
               isFullRow = true;
             }
             if (justifiedHeight <= scaleRatio) {
@@ -693,41 +697,41 @@
           }
         }
 
-        const isTrailing = (i + bestK === n) && (bestHeight > scaleRatio * 1.25 || !isFullRow);
-        const slicePhotos = photos.slice(i, i + bestK);
+        const isTrailingRow = (photoIndex + optimalCount === totalPhotos) && (optimalHeight > scaleRatio * 1.25 || !isFullRow);
+        const selectedPhotos = photos.slice(photoIndex, photoIndex + optimalCount);
 
-        if (isTrailing) {
-          const trailingHeight = scaleRatio;
-          const rowPhotos = slicePhotos.map(p => {
-            const ar = p.aspectRatio || 1.333;
+        if (isTrailingRow) {
+          const trailingRowHeight = scaleRatio;
+          const rowPhotos = selectedPhotos.map(photo => {
+            const ar = photo.aspectRatio || 1.333;
             return {
-              ...p,
-              heightMm: trailingHeight,
-              widthMm: trailingHeight * ar
+              ...photo,
+              heightMm: trailingRowHeight,
+              widthMm: trailingRowHeight * ar
             };
           });
           rows.push({
             photos: rowPhotos,
-            heightMm: trailingHeight,
+            heightMm: trailingRowHeight,
             isJustified: false
           });
         } else {
-          const rowPhotos = slicePhotos.map(p => {
-            const ar = p.aspectRatio || 1.333;
+          const rowPhotos = selectedPhotos.map(photo => {
+            const ar = photo.aspectRatio || 1.333;
             return {
-              ...p,
-              heightMm: bestHeight,
-              widthMm: bestHeight * ar
+              ...photo,
+              heightMm: optimalHeight,
+              widthMm: optimalHeight * ar
             };
           });
           rows.push({
             photos: rowPhotos,
-            heightMm: bestHeight,
+            heightMm: optimalHeight,
             isJustified: true
           });
         }
 
-        i += bestK;
+        photoIndex += optimalCount;
       }
 
       return rows;
@@ -745,7 +749,7 @@
       const intraEventSpacing = options.intraEventSpacing ?? DEFAULT_INTRA_EVENT_SPACING_MM;
       const interEventSpacing = options.interEventSpacing ?? DEFAULT_INTER_EVENT_SPACING_MM;
       const titleHeightMm = options.titleHeightMm ?? DEFAULT_TITLE_HEIGHT_MM;
-      const maxPhotosPerRow = options.maxPhotosPerRow ?? 4;
+      const maxPhotosPerRow = options.maxPhotosPerRow ?? calculateMaxPhotosPerRow(pageWidthMm - 2 * marginMm, scaleRatio);
       const compressionTolerance = options.compressionTolerance ?? DEFAULT_COMPRESSION_TOLERANCE;
 
       const printableWidth = pageWidthMm - (marginMm * 2);
@@ -777,15 +781,20 @@
         if (currentPageItems.length === 0) return;
 
         const totalHeight = currentUsedHeight;
-        const needsCompression = totalHeight > printableHeight && totalHeight <= printableHeight * (1 + compressionTolerance + 0.001);
-        const scaleFactor = needsCompression ? (printableHeight / totalHeight) : 1.0;
+        const isOverflowing = totalHeight > printableHeight;
+        const canCompress = isOverflowing && totalHeight <= printableHeight * (1 + compressionTolerance + 0.001);
+
+        let verticalScaleFactor = 1.0;
+        if (canCompress) {
+          verticalScaleFactor = printableHeight / totalHeight;
+        }
 
         let currentY = marginMm;
         const elements = [];
 
         for (const item of currentPageItems) {
-          const scaledSpacing = item.spacingBeforeMm * scaleFactor;
-          const scaledHeight = item.heightMm * scaleFactor;
+          const scaledSpacing = item.spacingBeforeMm * verticalScaleFactor;
+          const scaledHeight = item.heightMm * verticalScaleFactor;
           currentY += scaledSpacing;
 
           if (item.type === 'title') {
@@ -806,8 +815,7 @@
 
             for (let pIdx = 0; pIdx < row.photos.length; pIdx++) {
               const photo = row.photos[pIdx];
-              const photoWidth = photo.widthMm * scaleFactor;
-              const photoHeight = photo.heightMm * scaleFactor;
+              const photoWidth = photo.widthMm;
 
               elements.push({
                 ...photo,
@@ -815,12 +823,12 @@
                 xMm: currentX,
                 yMm: currentY,
                 widthMm: photoWidth,
-                heightMm: photoHeight,
+                heightMm: scaledHeight,
                 rowHeightMm: scaledHeight,
                 isJustified: row.isJustified
               });
 
-              currentX += photoWidth + (photoSpacing * scaleFactor);
+              currentX += photoWidth + photoSpacing;
             }
           }
 
@@ -846,8 +854,8 @@
 
         let eventHasStarted = false;
 
-        for (let rIdx = 0; rIdx < evt.rows.length; rIdx++) {
-          const row = evt.rows[rIdx];
+        for (let rowIndex = 0; rowIndex < evt.rows.length; rowIndex++) {
+          const row = evt.rows[rowIndex];
 
           if (!eventHasStarted) {
             const spacingBeforeTitle = currentPageItems.length === 0 ? 0 : interEventSpacing;
