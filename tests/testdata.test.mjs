@@ -73,6 +73,7 @@ test('validates layout computation on real testdata directory', () => {
   // Compute layout with default 45 cm²
   const pages = computeLayout(repairEvents, { photoAreaCm2: 45 });
   assert.ok(pages.length > 0);
+  assert.ok(pages.length <= 8, `Optimized layout should achieve <= 8 pages for testdata (got ${pages.length})`);
 
   // Verify all photos across all events are accounted for in pages
   const totalInputPhotos = repairEvents.reduce((sum, e) => sum + e.photos.length, 0);

@@ -45,12 +45,14 @@ export function buildPresentationData(layoutPages, photoDataMap) {
           w: mmToInch(item.width),
           h: mmToInch(item.height),
           options: {
-            fontSize: 13,
+            fontSize: 15,
             bold: true,
-            underline: true,
+            underline: false,
             color: '000000',
-            margin: 0,
-            valign: 'middle'
+            margin: [0, 0, 0, 0],
+            valign: 'top',
+            wrap: true,
+            isTextBox: true
           }
         });
       } else if (item.type === 'photo') {
@@ -58,15 +60,36 @@ export function buildPresentationData(layoutPages, photoDataMap) {
           ? photoDataMap.get(item.photoId)
           : (photoDataMap[item.photoId] || photoDataMap[item.name]);
 
-        slideItems.push({
-          type: 'image',
-          data: photoData,
-          x: mmToInch(item.x),
-          y: mmToInch(item.y),
-          w: mmToInch(item.width),
-          h: mmToInch(item.height),
-          name: item.name
-        });
+        if (item.rotation === 90) {
+          const unrotW = item.unrotatedW || item.height;
+          const unrotH = item.unrotatedH || item.width;
+          const centerX = item.x + item.width / 2;
+          const centerY = item.y + item.height / 2;
+          const pptxX = centerX - unrotW / 2;
+          const pptxY = centerY - unrotH / 2;
+
+          slideItems.push({
+            type: 'image',
+            data: photoData,
+            x: mmToInch(pptxX),
+            y: mmToInch(pptxY),
+            w: mmToInch(unrotW),
+            h: mmToInch(unrotH),
+            rotate: 90,
+            name: item.name
+          });
+        } else {
+          slideItems.push({
+            type: 'image',
+            data: photoData,
+            x: mmToInch(item.x),
+            y: mmToInch(item.y),
+            w: mmToInch(item.width),
+            h: mmToInch(item.height),
+            rotate: 0,
+            name: item.name
+          });
+        }
       }
     }
 
@@ -134,7 +157,8 @@ export async function exportPptx(layoutPages, photoDataMap, options = {}) {
           x: item.x,
           y: item.y,
           w: item.w,
-          h: item.h
+          h: item.h,
+          rotate: item.rotate || 0
         });
       }
     }

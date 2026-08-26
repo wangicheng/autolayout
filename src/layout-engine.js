@@ -1,7 +1,9 @@
 /**
  * Layout Engine for Vehicle Maintenance Photo Formatter (Mom Tool)
- * Implements equal-area 2D rectangle bin-packing, multi-event page packing,
- * continuation titles, orphan heading prevention, and natural numerical sorting.
+ * Implements 3-Phase Pipeline:
+ * Phase 1: Photo Geometry & Title Sizing
+ * Phase 2: Intra-Event 2D Strip Packing (Skyline Heuristic + 90-degree Rotation)
+ * Phase 3: Oversized Event Splitting & Pagination via BFD 1D Bin Packing
  */
 
 /**
@@ -17,210 +19,549 @@ export function naturalSort(items, keySelector = (x) => x) {
 
 /**
  * Calculates photo width and height in mm based on equal target area and aspect ratio.
- * Formula: w = sqrt(A * r), h = sqrt(A / r)
- * Capped at maxPrintableWidth.
+ * Formula: w0 = sqrt(A * r), h0 = sqrt(A / r)
  * @param {number} widthPx
  * @param {number} heightPx
  * @param {number} targetAreaMm2
  * @param {number} maxPrintableWidthMm
- * @returns {{ w: number, h: number }}
+ * @returns {{ w0: number, h0: number, w90: number, h90: number, aspectRatio: number }}
  */
 export function calculatePhotoDimensions(widthPx, heightPx, targetAreaMm2, maxPrintableWidthMm = 190) {
-  const r = (widthPx && heightPx) ? (widthPx / heightPx) : 1;
-  let w = Math.sqrt(targetAreaMm2 * r);
-  let h = Math.sqrt(targetAreaMm2 / r);
+  const r = (widthPx && heightPx) ? (widthPx / heightPx) : (4 / 3);
+  let w0 = Math.sqrt(targetAreaMm2 * r);
+  let h0 = Math.sqrt(targetAreaMm2 / r);
 
-  if (w > maxPrintableWidthMm) {
-    w = maxPrintableWidthMm;
-    h = maxPrintableWidthMm / r;
+  if (w0 > maxPrintableWidthMm) {
+    w0 = maxPrintableWidthMm;
+    h0 = maxPrintableWidthMm / r;
+  }
+  let w90 = h0;
+  let h90 = w0;
+  if (w90 > maxPrintableWidthMm) {
+    w90 = maxPrintableWidthMm;
+    h90 = maxPrintableWidthMm * r;
   }
 
-  return { w, h, aspectRatio: r };
+  return { w0, h0, w90, h90, w: w0, h: h0, aspectRatio: r };
 }
 
 /**
- * Packs photos into horizontal shelves (rows) within the printable width using 2D bin-packing.
- * @param {Array} photos - photos with calculated { w, h }
- * @param {number} maxPrintableWidthMm
- * @param {number} photoSpacingMm
- * @returns {Array<{ photos: Array, shelfWidth: number, shelfHeight: number }>}
+ * Estimates title rendering height in mm with automatic text wrapping support.
+ * @param {string} titleText
+ * @param {number} [printableWidthMm=190]
+ * @param {number} [fontSizePt=15]
+ * @returns {number}
  */
-export function packPhotoShelves(photos, maxPrintableWidthMm = 190, photoSpacingMm = 2) {
-  const shelves = [];
-  let currentShelf = [];
-  let currentShelfWidth = 0;
-
-  for (const photo of photos) {
-    const neededWidth = currentShelf.length === 0 ? photo.w : currentShelfWidth + photoSpacingMm + photo.w;
-    // Allow slight floating point tolerance (0.01mm)
-    if (neededWidth <= maxPrintableWidthMm + 0.01 || currentShelf.length === 0) {
-      currentShelf.push(photo);
-      currentShelfWidth = neededWidth;
-    } else {
-      // Finish current shelf
-      const shelfHeight = Math.max(...currentShelf.map(p => p.h));
-      shelves.push({
-        photos: currentShelf,
-        shelfWidth: currentShelfWidth,
-        shelfHeight
-      });
-      // Start new shelf
-      currentShelf = [photo];
-      currentShelfWidth = photo.w;
+export function estimateTitleHeight(titleText, printableWidthMm = 190, fontSizePt = 15) {
+  let textWidthMm = 0;
+  if (typeof document !== 'undefined' && document.createElement) {
+    if (!estimateTitleHeight._ctx) {
+      const canvas = document.createElement('canvas');
+      estimateTitleHeight._ctx = canvas.getContext('2d');
     }
+    const ctx = estimateTitleHeight._ctx;
+    const pxSize = Math.round(fontSizePt * (96 / 72));
+    ctx.font = `bold ${pxSize}px sans-serif`;
+    const metrics = ctx.measureText(titleText || '');
+    textWidthMm = metrics.width * (25.4 / 96);
+  } else {
+    const text = titleText || '';
+    const cjkMatches = text.match(/[\u4e00-\u9fa5\u3040-\u30ff\uff00-\uffef]/g) || [];
+    const cjkCount = cjkMatches.length;
+    const wideAsciiMatches = text.match(/[A-Z%#@&]/g) || [];
+    const wideAsciiCount = wideAsciiMatches.length;
+    const otherCount = text.length - cjkCount - wideAsciiCount;
+    textWidthMm = cjkCount * 5.3 + wideAsciiCount * 3.8 + otherCount * 3.0;
   }
 
-  if (currentShelf.length > 0) {
-    const shelfHeight = Math.max(...currentShelf.map(p => p.h));
-    shelves.push({
-      photos: currentShelf,
-      shelfWidth: currentShelfWidth,
-      shelfHeight
-    });
-  }
-
-  return shelves;
+  const usableWidthMm = Math.max(50, printableWidthMm - 6);
+  const lines = Math.max(1, Math.ceil(textWidthMm / usableWidthMm));
+  const singleLineHeightMm = 7.5;
+  return Math.max(7.5, lines * singleLineHeightMm);
 }
 
 /**
- * Computes layout pages for a list of Repair Events.
- * @param {Array<{ title: string, photos: Array<{ id: string, name: string, width: number, height: number }> }>} repairEvents
- * @param {Object} [options]
- * @returns {Array<LayoutPage>}
+ * Phase 2: Intra-Event 2D Strip Packing (Skyline Heuristic + 90-degree Rotation)
+ * @param {Array} photos - array of photos with { w0, h0, w90, h90 }
+ * @param {number} maxWidthMm - maximum allowed width
+ * @param {number} [maxHeightMm=Infinity] - maximum allowed height
+ * @param {number} [photoSpacingMm=2] - spacing between photos
+ * @returns {{ placedPhotos: Array, unplacedPhotos: Array, clusterWidth: number, clusterHeight: number, xOffset: number }}
  */
-export function computeLayout(repairEvents, options = {}) {
+export function packEventPhotos(photos, maxWidthMm = 190, maxHeightMm = Infinity, photoSpacingMm = 2) {
+  if (!photos || photos.length === 0) {
+    return { placedPhotos: [], unplacedPhotos: [], clusterWidth: 0, clusterHeight: 0, xOffset: 0 };
+  }
+
+  const sortedPhotos = [...photos].sort((a, b) => {
+    const maxA = Math.max(a.w0, a.h0);
+    const maxB = Math.max(b.w0, b.h0);
+    return maxB - maxA;
+  });
+
+  let skyline = [{ x: 0, width: maxWidthMm, y: 0 }];
+  const placed = [];
+  const unplaced = [];
+
+  for (let pIdx = 0; pIdx < sortedPhotos.length; pIdx++) {
+    const photo = sortedPhotos[pIdx];
+
+    const candidates = [
+      { w: photo.w0, h: photo.h0, rotation: 0, unrotatedW: photo.w0, unrotatedH: photo.h0 },
+      { w: photo.w90, h: photo.h90, rotation: 90, unrotatedW: photo.w0, unrotatedH: photo.h0 }
+    ];
+
+    let bestScore = Infinity;
+    let bestPlacement = null;
+
+    for (const cand of candidates) {
+      const pw = Math.min(cand.w, maxWidthMm);
+      const ph = cand.h;
+
+      for (let i = 0; i < skyline.length; i++) {
+        const seg = skyline[i];
+        if (seg.x + pw <= maxWidthMm + 0.01) {
+          let maxYInInterval = 0;
+          let rightEdge = seg.x + pw;
+
+          for (let j = i; j < skyline.length; j++) {
+            const s = skyline[j];
+            if (s.x >= rightEdge - 0.001) break;
+            if (s.y > maxYInInterval) {
+              maxYInInterval = s.y;
+            }
+          }
+
+          if (maxYInInterval + ph <= maxHeightMm + 0.01) {
+            let wasteHeight = 0;
+            for (let j = i; j < skyline.length; j++) {
+              const s = skyline[j];
+              if (s.x >= rightEdge - 0.001) break;
+              const overlapW = Math.min(s.x + s.width, rightEdge) - Math.max(s.x, seg.x);
+              if (overlapW > 0) {
+                wasteHeight += overlapW * (maxYInInterval - s.y);
+              }
+            }
+
+            const score = (maxYInInterval + ph) * 1000 + wasteHeight + (seg.x * 0.1);
+            if (score < bestScore) {
+              bestScore = score;
+              bestPlacement = {
+                cand,
+                pw,
+                ph,
+                rx: seg.x,
+                ry: maxYInInterval
+              };
+            }
+          }
+        }
+      }
+    }
+
+    if (!bestPlacement) {
+      unplaced.push(photo);
+      continue;
+    }
+
+    const { cand, pw, ph, rx, ry } = bestPlacement;
+    placed.push({
+      ...photo,
+      rx,
+      ry,
+      placedW: pw,
+      placedH: ph,
+      unrotatedW: cand.unrotatedW,
+      unrotatedH: cand.unrotatedH,
+      rotation: cand.rotation
+    });
+
+    const newY = ry + ph + photoSpacingMm;
+    const newWidthWithSpacing = Math.min(pw + photoSpacingMm, maxWidthMm - rx);
+    const newSeg = { x: rx, width: newWidthWithSpacing, y: newY };
+
+    const newSkyline = [];
+    const occRight = rx + newWidthWithSpacing;
+
+    for (const seg of skyline) {
+      const segRight = seg.x + seg.width;
+      if (segRight <= rx || seg.x >= occRight) {
+        newSkyline.push(seg);
+      } else {
+        if (seg.x < rx) {
+          newSkyline.push({ x: seg.x, width: rx - seg.x, y: seg.y });
+        }
+        if (segRight > occRight) {
+          newSkyline.push({ x: occRight, width: segRight - occRight, y: seg.y });
+        }
+      }
+    }
+
+    newSkyline.push(newSeg);
+    newSkyline.sort((a, b) => a.x - b.x);
+
+    const mergedSkyline = [];
+    for (const seg of newSkyline) {
+      if (seg.width <= 0.001) continue;
+      if (mergedSkyline.length > 0) {
+        const last = mergedSkyline[mergedSkyline.length - 1];
+        if (Math.abs(last.x + last.width - seg.x) < 0.01 && Math.abs(last.y - seg.y) < 0.01) {
+          last.width += seg.width;
+          continue;
+        }
+      }
+      mergedSkyline.push(seg);
+    }
+    skyline = mergedSkyline;
+  }
+
+  let maxRx = 0;
+  let maxRy = 0;
+  for (const p of placed) {
+    if (p.rx + p.placedW > maxRx) maxRx = p.rx + p.placedW;
+    if (p.ry + p.placedH > maxRy) maxRy = p.ry + p.placedH;
+  }
+
+  const clusterWidth = maxRx;
+  const clusterHeight = maxRy;
+  const xOffset = clusterWidth < maxWidthMm ? (maxWidthMm - clusterWidth) / 2 : 0;
+
+  const centeredPlaced = placed.map(p => ({
+    ...p,
+    rx: p.rx + xOffset
+  }));
+
+  return {
+    placedPhotos: centeredPlaced,
+    unplacedPhotos: unplaced,
+    clusterWidth,
+    clusterHeight,
+    xOffset
+  };
+}
+
+// Backward compatibility helper
+export function packPhotos2D(photos, maxWidthMm = 190, maxHeightMm = Infinity, photoSpacingMm = 2) {
+  const prepared = (photos || []).map(p => {
+    if (p.w0 !== undefined && p.h0 !== undefined) return p;
+    const w = p.w || 50;
+    const h = p.h || 50;
+    return { ...p, w0: w, h0: h, w90: h, h90: w };
+  });
+  return packEventPhotos(prepared, maxWidthMm, maxHeightMm, photoSpacingMm);
+}
+
+/**
+ * Phase 3: Oversized Event Splitting & Pagination via BFD 1D Bin Packing
+ * @param {Array<Object>} repairEvents
+ * @param {Object} [options]
+ * @returns {Array<Object>}
+ */
+export function compute3PhaseLayout(repairEvents, options = {}) {
   const {
-    photoAreaCm2 = 45,
+    photoAreaCm2 = 28,
     photoAreaMm2 = photoAreaCm2 * 100,
     pageWidthMm = 210,
     pageHeightMm = 297,
     marginMm = 10,
     photoSpacingMm = 2,
     interEventSpacingMm = 6,
-    titleHeightMm = 8,
-    titleSpacingMm = 2
+    titleSpacingMm = 3
   } = options;
 
   const printableWidth = pageWidthMm - 2 * marginMm; // 190mm
   const printableHeight = pageHeightMm - 2 * marginMm; // 277mm
+  const colWidth = (printableWidth - interEventSpacingMm) / 2; // 92mm
   const yMin = marginMm; // 10mm
   const yMax = pageHeightMm - marginMm; // 287mm
 
-  // Sort events by natural numerical sorting
-  const sortedEvents = naturalSort(repairEvents, e => e.title);
-
-  const pages = [];
-
-  function createNewPage() {
-    const pageIndex = pages.length;
-    const newPage = {
-      pageIndex,
-      widthMm: pageWidthMm,
-      heightMm: pageHeightMm,
-      marginMm,
-      items: []
-    };
-    pages.push(newPage);
-    return newPage;
+  if (!repairEvents || repairEvents.length === 0) {
+    return [];
   }
 
-  let currentPage = null;
-  let currentY = yMin;
+  const oversizedBlocks = [];
+  const atomicCandidates = [];
 
-  for (const event of sortedEvents) {
-    // 1. Calculate photo dimensions
-    const sizedPhotos = (event.photos || []).map(p => {
-      const { w, h, aspectRatio } = calculatePhotoDimensions(p.width, p.height, photoAreaMm2, printableWidth);
+  for (const event of repairEvents) {
+    const rawPhotos = (event.photos || []).map(p => {
+      const dims = calculatePhotoDimensions(p.width, p.height, photoAreaMm2, printableWidth);
       return {
-        ...p,
-        w,
-        h,
-        aspectRatio
+        id: p.id,
+        name: p.name,
+        ...dims
       };
     });
 
-    // 2. Pack photos into shelves
-    const shelves = packPhotoShelves(sizedPhotos, printableWidth, photoSpacingMm);
-    const firstShelfHeight = shelves.length > 0 ? shelves[0].shelfHeight : 0;
+    if (rawPhotos.length === 0) continue;
 
-    // 3. Determine if we need a new page before starting this event
-    if (!currentPage) {
-      currentPage = createNewPage();
-      currentY = yMin;
-    } else {
-      // Check orphan heading prevention:
-      // Must have room for: interEventSpacing + titleHeight + titleSpacing + (firstShelfHeight if photos exist)
-      const requiredSpace = interEventSpacingMm + titleHeightMm + titleSpacingMm + firstShelfHeight;
-      if (currentY + requiredSpace > yMax) {
-        currentPage = createNewPage();
-        currentY = yMin;
-      } else {
-        currentY += interEventSpacingMm;
+    // Check half-width eligibility (small events with <= 2 photos fitting in colWidth)
+    let halfWidthEligible = false;
+    let halfPackResult = null;
+    let titleHHalf = 0;
+    let overheadHHalf = 0;
+
+    if (rawPhotos.length <= 2) {
+      titleHHalf = estimateTitleHeight(event.title, colWidth);
+      overheadHHalf = titleHHalf + titleSpacingMm;
+      const maxPhotoHOnBlankCol = printableHeight - overheadHHalf;
+      halfPackResult = packEventPhotos(rawPhotos, colWidth, maxPhotoHOnBlankCol, photoSpacingMm);
+      if (halfPackResult.unplacedPhotos.length === 0 && halfPackResult.clusterWidth <= colWidth + 0.01) {
+        halfWidthEligible = true;
       }
     }
 
-    // 4. Place initial Event Title
-    currentPage.items.push({
-      type: 'title',
-      text: event.title,
-      x: marginMm,
-      y: currentY,
-      width: printableWidth,
-      height: titleHeightMm,
-      isContinuation: false,
-      eventTitle: event.title
-    });
-    currentY += titleHeightMm + titleSpacingMm;
+    // Full-width trial pack
+    const titleH = estimateTitleHeight(event.title, printableWidth);
+    const overheadH = titleH + titleSpacingMm;
+    const maxPhotoHOnBlankPage = printableHeight - overheadH;
+    const trialPack = packEventPhotos(rawPhotos, printableWidth, maxPhotoHOnBlankPage, photoSpacingMm);
 
-    // 5. Place shelves
-    for (let sIdx = 0; sIdx < shelves.length; sIdx++) {
-      const shelf = shelves[sIdx];
+    if (trialPack.unplacedPhotos.length === 0) {
+      const totalH = overheadH + trialPack.clusterHeight;
+      atomicCandidates.push({
+        isHalfWidthEligible: halfWidthEligible,
+        eventTitle: event.title,
+        titleHeight: titleH,
+        overheadHeight: overheadH,
+        clusterWidth: trialPack.clusterWidth,
+        clusterHeight: trialPack.clusterHeight,
+        totalHeight: totalH,
+        packResult: trialPack,
+        halfPack: halfWidthEligible ? {
+          titleHeight: titleHHalf,
+          overheadHeight: overheadHHalf,
+          clusterWidth: halfPackResult.clusterWidth,
+          clusterHeight: halfPackResult.clusterHeight,
+          totalHeight: overheadHHalf + halfPackResult.clusterHeight,
+          packResult: halfPackResult
+        } : null
+      });
+    } else {
+      let remaining = rawPhotos;
+      let partIndex = 0;
 
-      // Check if shelf fits on current page
-      if (currentY + shelf.shelfHeight > yMax && currentY > yMin + titleHeightMm + titleSpacingMm) {
-        // Shelf does not fit and page already has content -> Page break
-        currentPage = createNewPage();
-        currentY = yMin;
+      while (remaining.length > 0) {
+        const isContinuation = partIndex > 0;
+        const displayTitle = isContinuation ? `${event.title} (續)` : event.title;
+        const partTitleH = estimateTitleHeight(displayTitle, printableWidth);
+        const partOverheadH = partTitleH + titleSpacingMm;
+        const availH = printableHeight - partOverheadH;
 
-        // Add continuation title
-        currentPage.items.push({
-          type: 'title',
-          text: `${event.title} (續)`,
-          x: marginMm,
-          y: currentY,
-          width: printableWidth,
-          height: titleHeightMm,
-          isContinuation: true,
-          eventTitle: event.title
-        });
-        currentY += titleHeightMm + titleSpacingMm;
+        const partPack = packEventPhotos(remaining, printableWidth, availH, photoSpacingMm);
+
+        if (partPack.placedPhotos.length === 0 && remaining.length > 0) {
+          const forcedPhoto = remaining[0];
+          const singlePack = packEventPhotos([forcedPhoto], printableWidth, Infinity, photoSpacingMm);
+          oversizedBlocks.push({
+            isOversized: true,
+            isContinuation,
+            displayTitle,
+            eventTitle: event.title,
+            titleHeight: partTitleH,
+            overheadHeight: partOverheadH,
+            clusterWidth: singlePack.clusterWidth,
+            clusterHeight: singlePack.clusterHeight,
+            totalHeight: Math.min(printableHeight, partOverheadH + singlePack.clusterHeight),
+            packResult: singlePack
+          });
+          remaining = remaining.slice(1);
+        } else {
+          oversizedBlocks.push({
+            isOversized: true,
+            isContinuation,
+            displayTitle,
+            eventTitle: event.title,
+            titleHeight: partTitleH,
+            overheadHeight: partOverheadH,
+            clusterWidth: partPack.clusterWidth,
+            clusterHeight: partPack.clusterHeight,
+            totalHeight: Math.min(printableHeight, partOverheadH + partPack.clusterHeight),
+            packResult: partPack
+          });
+          remaining = partPack.unplacedPhotos;
+        }
+
+        partIndex++;
       }
-
-      // Horizontal centering of the shelf on the page
-      const rowLeft = marginMm + (printableWidth - shelf.shelfWidth) / 2;
-      let photoX = rowLeft;
-
-      for (const photo of shelf.photos) {
-        // Vertically center photo within the shelf height
-        const photoY = currentY + (shelf.shelfHeight - photo.h) / 2;
-
-        currentPage.items.push({
-          type: 'photo',
-          photoId: photo.id,
-          name: photo.name,
-          x: photoX,
-          y: photoY,
-          width: photo.w,
-          height: photo.h,
-          eventTitle: event.title
-        });
-
-        photoX += photo.w + photoSpacingMm;
-      }
-
-      currentY += shelf.shelfHeight + photoSpacingMm;
     }
   }
 
-  return pages;
+  // Assemble atomic blocks: pair consecutive half-width eligible items
+  const atomicBlocks = [];
+  let pendingHalfWidth = null;
+
+  for (const cand of atomicCandidates) {
+    if (cand.isHalfWidthEligible) {
+      if (pendingHalfWidth) {
+        const left = {
+          eventTitle: pendingHalfWidth.eventTitle,
+          ...pendingHalfWidth.halfPack
+        };
+        const right = {
+          eventTitle: cand.eventTitle,
+          ...cand.halfPack
+        };
+        atomicBlocks.push({
+          isPair: true,
+          left,
+          right,
+          totalHeight: Math.max(left.totalHeight, right.totalHeight)
+        });
+        pendingHalfWidth = null;
+      } else {
+        pendingHalfWidth = cand;
+      }
+    } else {
+      if (pendingHalfWidth) {
+        atomicBlocks.push({
+          isPair: false,
+          isHalfWidth: false,
+          ...pendingHalfWidth
+        });
+        pendingHalfWidth = null;
+      }
+      atomicBlocks.push({
+        isPair: false,
+        isHalfWidth: false,
+        ...cand
+      });
+    }
+  }
+
+  if (pendingHalfWidth) {
+    atomicBlocks.push({
+      isPair: false,
+      isHalfWidth: false,
+      ...pendingHalfWidth
+    });
+  }
+
+  atomicBlocks.sort((a, b) => b.totalHeight - a.totalHeight);
+
+  const pages = [];
+
+  function createPage() {
+    const page = {
+      pageIndex: pages.length,
+      currentY: yMin,
+      items: []
+    };
+    pages.push(page);
+    return page;
+  }
+
+  function emitPhotos(page, placedPhotos, originX, photoBaseY, eventTitle) {
+    for (const p of placedPhotos) {
+      page.items.push({
+        type: 'photo',
+        photoId: p.id,
+        name: p.name,
+        x: originX + p.rx,
+        y: photoBaseY + p.ry,
+        width: p.placedW,
+        height: p.placedH,
+        unrotatedW: p.unrotatedW,
+        unrotatedH: p.unrotatedH,
+        rotation: p.rotation || 0,
+        eventTitle
+      });
+    }
+  }
+
+  function renderBlockToPage(page, block, startY) {
+    if (block.isPair) {
+      // Render left event
+      page.items.push({
+        type: 'title',
+        text: block.left.eventTitle,
+        x: marginMm,
+        y: startY,
+        width: colWidth,
+        height: block.left.titleHeight,
+        isContinuation: false,
+        eventTitle: block.left.eventTitle
+      });
+      emitPhotos(page, block.left.packResult.placedPhotos, marginMm, startY + block.left.overheadHeight, block.left.eventTitle);
+
+      // Render right event
+      const rightX = marginMm + colWidth + interEventSpacingMm;
+      page.items.push({
+        type: 'title',
+        text: block.right.eventTitle,
+        x: rightX,
+        y: startY,
+        width: colWidth,
+        height: block.right.titleHeight,
+        isContinuation: false,
+        eventTitle: block.right.eventTitle
+      });
+      emitPhotos(page, block.right.packResult.placedPhotos, rightX, startY + block.right.overheadHeight, block.right.eventTitle);
+    } else {
+      const displayTitle = block.displayTitle || block.eventTitle;
+      const blockWidth = block.isHalfWidth ? colWidth : printableWidth;
+
+      page.items.push({
+        type: 'title',
+        text: displayTitle,
+        x: marginMm,
+        y: startY,
+        width: blockWidth,
+        height: block.titleHeight,
+        isContinuation: !!block.isContinuation,
+        eventTitle: block.eventTitle
+      });
+      emitPhotos(page, block.packResult.placedPhotos, marginMm, startY + block.overheadHeight, block.eventTitle);
+    }
+  }
+
+  for (const ob of oversizedBlocks) {
+    const page = createPage();
+    renderBlockToPage(page, ob, yMin);
+    page.currentY = yMin + ob.totalHeight + interEventSpacingMm;
+  }
+
+  for (const block of atomicBlocks) {
+    let bestPageIndex = -1;
+    let minRemainingHeight = Infinity;
+
+    for (let p = 0; p < pages.length; p++) {
+      const page = pages[p];
+      const spaceLeft = yMax - page.currentY;
+      if (spaceLeft >= block.totalHeight - 0.01) {
+        const rem = spaceLeft - block.totalHeight;
+        if (rem < minRemainingHeight) {
+          minRemainingHeight = rem;
+          bestPageIndex = p;
+        }
+      }
+    }
+
+    let targetPage;
+    if (bestPageIndex !== -1) {
+      targetPage = pages[bestPageIndex];
+    } else {
+      targetPage = createPage();
+    }
+
+    renderBlockToPage(targetPage, block, targetPage.currentY);
+    targetPage.currentY += block.totalHeight + interEventSpacingMm;
+  }
+
+  return pages.map(p => ({
+    pageIndex: p.pageIndex,
+    widthMm: pageWidthMm,
+    heightMm: pageHeightMm,
+    marginMm: marginMm,
+    items: p.items
+  }));
+}
+
+/**
+ * Computes layout pages for a list of Repair Events using 3-phase packing.
+ * @param {Array<{ title: string, photos: Array<{ id: string, name: string, width: number, height: number }> }>} repairEvents
+ * @param {Object} [options]
+ * @returns {Array<Object>}
+ */
+export function computeLayout(repairEvents, options = {}) {
+  return compute3PhaseLayout(repairEvents, options);
 }
