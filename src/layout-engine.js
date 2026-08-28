@@ -1,5 +1,5 @@
 /**
- * Layout Engine for Vehicle Maintenance Photo Formatter (Mom Tool)
+ * Layout Engine for AutoLayout (Vehicle Maintenance Photo Formatter)
  * Implements 3-Phase Pipeline:
  * Phase 1: Photo Geometry & Title Sizing
  * Phase 2: Intra-Event 2D Strip Packing (Skyline Heuristic + 90-degree Rotation)

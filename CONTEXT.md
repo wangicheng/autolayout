@@ -1,4 +1,4 @@
-# Vehicle Maintenance Photo Formatter (Mom Tool)
+# AutoLayout (Vehicle Maintenance Photo Formatter)
 
 A tool for organizing truck maintenance photos, packing them onto A4 portrait layouts to minimize page count, and exporting editable presentations for Google Slides.
 

@@ -1,5 +1,5 @@
 /**
- * PPTX Exporter for Vehicle Maintenance Photo Formatter (Mom Tool)
+ * PPTX Exporter for AutoLayout (Vehicle Maintenance Photo Formatter)
  * Exports high-fidelity A4 portrait presentations using PptxGenJS
  * preserving original image binaries and exact layout coordinates.
  */

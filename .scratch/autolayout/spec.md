@@ -1,4 +1,4 @@
-# Spec: Vehicle Maintenance Photo Formatter (Mom Tool)
+# Spec: AutoLayout (Vehicle Maintenance Photo Formatter)
 
 Status: ready-for-agent
 
