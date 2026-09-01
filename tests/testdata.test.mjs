@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { computeLayout, naturalSort } from '../src/layout-engine.js';
+import { computeLayout, naturalSort, getPageCountRange, findMaxPhotoAreaForPageCount } from '../src/layout-engine.js';
 import { buildPresentationData } from '../src/pptx-exporter.js';
 
 function getImageDimensions(filePath) {
@@ -108,4 +108,18 @@ test('validates layout computation on real testdata directory', () => {
 
   const pptxData = buildPresentationData(pages, mockPhotoDataMap);
   assert.equal(pptxData.slides.length, pages.length);
+
+  // Test getPageCountRange and findMaxPhotoAreaForPageCount on testdata
+  const range = getPageCountRange(repairEvents);
+  assert.equal(range.minPages, 1);
+  assert.equal(range.maxPages, repairEvents.length);
+
+  for (let target = range.minPages; target <= range.maxPages; target++) {
+    const result = findMaxPhotoAreaForPageCount(repairEvents, target);
+    assert.ok(result.photoAreaCm2 >= 1);
+    if (result.photoAreaCm2 > 1) {
+      assert.ok(result.pageCount <= target, `Resulting pages (${result.pageCount}) must be <= target (${target})`);
+    }
+  }
 });
+

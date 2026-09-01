@@ -584,3 +584,69 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
 export function computeLayout(repairEvents, options = {}) {
   return compute3PhaseLayout(repairEvents, options);
 }
+
+/**
+ * Calculates the min and max achievable page counts.
+ * Target page count ranges from 1 page to the total number of Repair Events.
+ * @param {Array<Object>} repairEvents
+ * @param {Object} [options]
+ * @returns {{ minPages: number, maxPages: number }}
+ */
+export function getPageCountRange(repairEvents, options = {}) {
+  if (!repairEvents || repairEvents.length === 0) {
+    return { minPages: 0, maxPages: 0 };
+  }
+  const minPages = 1;
+  const maxPages = Math.max(1, repairEvents.length);
+  return { minPages, maxPages };
+}
+
+/**
+ * Finds the maximum photo area (in cm²) that fits within the target page count without hardcoded 15~60 cm² limits.
+ * Scans from maxAreaCm2 down to minAreaCm2 to find the largest photo area whose layout page count <= targetPageCount.
+ * @param {Array<Object>} repairEvents
+ * @param {number} targetPageCount
+ * @param {Object} [options]
+ * @param {number} [options.minAreaCm2=1]
+ * @param {number} [options.maxAreaCm2=250]
+ * @param {number} [options.stepCm2=1]
+ * @returns {{ photoAreaCm2: number, pages: Array<Object>, pageCount: number }}
+ */
+export function findMaxPhotoAreaForPageCount(repairEvents, targetPageCount, options = {}) {
+  const {
+    minAreaCm2 = 1,
+    maxAreaCm2 = 250,
+    stepCm2 = 1
+  } = options;
+
+  if (!repairEvents || repairEvents.length === 0) {
+    return { photoAreaCm2: minAreaCm2, pages: [], pageCount: 0 };
+  }
+
+  let optimalResult = null;
+
+  for (let area = maxAreaCm2; area >= minAreaCm2; area -= stepCm2) {
+    const pages = computeLayout(repairEvents, { ...options, photoAreaCm2: area });
+    if (pages.length <= targetPageCount) {
+      optimalResult = {
+        photoAreaCm2: area,
+        pages,
+        pageCount: pages.length
+      };
+      break;
+    }
+  }
+
+  if (!optimalResult) {
+    const pages = computeLayout(repairEvents, { ...options, photoAreaCm2: minAreaCm2 });
+    optimalResult = {
+      photoAreaCm2: minAreaCm2,
+      pages,
+      pageCount: pages.length
+    };
+  }
+
+  return optimalResult;
+}
+
+

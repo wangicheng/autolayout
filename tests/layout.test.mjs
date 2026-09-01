@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight } from '../src/layout-engine.js';
+import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight, getPageCountRange, findMaxPhotoAreaForPageCount } from '../src/layout-engine.js';
 
 test('naturalSort orders strings with numeric segments correctly', () => {
   const input = [
@@ -426,3 +426,63 @@ test('estimateTitleHeight accurately estimates single line titles without overes
   assert.equal(estimateTitleHeight('更換煞車總泵、真空輔助器、油管及全車煞車油循環清洗作業紀錄', 92), 15); // 2 lines
   assert.equal(estimateTitleHeight('01 柴油引擎排氣系統微粒過濾器 (DPF) 及尿素噴射閥清潔與感測器校正更換作業流程紀錄', 190), 15); // 2 lines
 });
+
+test('getPageCountRange returns range from 1 to number of events', () => {
+  const mkPhotos = (count) => Array.from({ length: count }, (_, i) => ({
+    id: `p_${i}`, name: `${i}.jpg`, width: 4000, height: 3000
+  }));
+
+  const events = [
+    { title: 'Event 1', photos: mkPhotos(2) },
+    { title: 'Event 2', photos: mkPhotos(2) },
+    { title: 'Event 3', photos: mkPhotos(2) },
+    { title: 'Event 4', photos: mkPhotos(2) }
+  ];
+
+  const range = getPageCountRange(events);
+  assert.equal(range.minPages, 1);
+  assert.equal(range.maxPages, 4);
+});
+
+test('findMaxPhotoAreaForPageCount finds maximum photo area for each page count from 1 to N without 15-60 limit', () => {
+  const mkPhotos = (prefix, count) => Array.from({ length: count }, (_, i) => ({
+    id: `${prefix}_${i}`, name: `${prefix}_${i}.jpg`, width: 4000, height: 3000
+  }));
+
+  const events = [
+    { title: 'Event A', photos: mkPhotos('a', 2) },
+    { title: 'Event B', photos: mkPhotos('b', 2) },
+    { title: 'Event C', photos: mkPhotos('c', 2) }
+  ];
+
+  const range = getPageCountRange(events);
+  assert.equal(range.minPages, 1);
+  assert.equal(range.maxPages, 3);
+
+  let prevArea = 0;
+  for (let targetPages = range.minPages; targetPages <= range.maxPages; targetPages++) {
+    const result = findMaxPhotoAreaForPageCount(events, targetPages);
+    assert.ok(result.pageCount <= targetPages, `Resulting page count (${result.pageCount}) must be <= targetPages (${targetPages})`);
+    assert.ok(result.photoAreaCm2 >= 1);
+    // As target pages increase, allowed maximum photo area should increase or stay same
+    assert.ok(result.photoAreaCm2 >= prevArea, `Area at ${targetPages} pages (${result.photoAreaCm2}) should be >= area at ${targetPages - 1} pages (${prevArea})`);
+    prevArea = result.photoAreaCm2;
+  }
+});
+
+test('findMaxPhotoAreaForPageCount handles edge cases cleanly', () => {
+  // Empty events
+  const emptyResult = findMaxPhotoAreaForPageCount([], 3);
+  assert.equal(emptyResult.pageCount, 0);
+  assert.equal(emptyResult.photoAreaCm2, 1);
+
+  // Single photo in 1 event
+  const singleEvent = [{ title: 'Single', photos: [{ id: '1', name: '1.jpg', width: 4000, height: 3000 }] }];
+  const singleResult = findMaxPhotoAreaForPageCount(singleEvent, 1);
+  assert.equal(singleResult.pageCount, 1);
+  assert.ok(singleResult.photoAreaCm2 > 60, `Single photo on 1 page can expand beyond 60cm² (got ${singleResult.photoAreaCm2}cm²)`);
+});
+
+
+
+

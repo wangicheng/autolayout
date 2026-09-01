@@ -104,7 +104,8 @@
       font-size: 0.85rem;
       font-weight: 700;
       color: var(--primary);
-      min-width: 54px;
+      min-width: 90px;
+      white-space: nowrap;
     }
 
     button {
@@ -318,9 +319,9 @@
 
       <div class="controls-group">
         <div class="slider-container">
-          <label for="photoAreaSlider">照片面積：</label>
-          <input type="range" id="photoAreaSlider" min="15" max="60" value="28" step="1">
-          <span class="slider-value" id="photoAreaValue">28 cm²</span>
+          <label for="pageCountSlider">目標頁數：</label>
+          <input type="range" id="pageCountSlider" min="1" max="1" value="1" step="1" disabled>
+          <span class="slider-value" id="pageCountValue">- 頁</span>
         </div>
 
         <button id="btnSelectFolder" class="btn-primary">
@@ -342,6 +343,7 @@
       <span class="badge" id="badgeEvents">事件: 0</span>
       <span class="badge" id="badgePhotos">照片: 0</span>
       <span class="badge" id="badgePages">頁數: 0 頁</span>
+      <span class="badge" id="badgeArea">照片面積: -</span>
     </div>
   </div>
 
@@ -895,6 +897,52 @@
       return compute3PhaseLayout(repairEvents, options);
     }
 
+    function getPageCountRange(repairEvents, options = {}) {
+      if (!repairEvents || repairEvents.length === 0) {
+        return { minPages: 0, maxPages: 0 };
+      }
+      const minPages = 1;
+      const maxPages = Math.max(1, repairEvents.length);
+      return { minPages, maxPages };
+    }
+
+    function findMaxPhotoAreaForPageCount(repairEvents, targetPageCount, options = {}) {
+      const {
+        minAreaCm2 = 1,
+        maxAreaCm2 = 250,
+        stepCm2 = 1
+      } = options;
+
+      if (!repairEvents || repairEvents.length === 0) {
+        return { photoAreaCm2: minAreaCm2, pages: [], pageCount: 0 };
+      }
+
+      let optimalResult = null;
+
+      for (let area = maxAreaCm2; area >= minAreaCm2; area -= stepCm2) {
+        const pages = computeLayout(repairEvents, { ...options, photoAreaCm2: area });
+        if (pages.length <= targetPageCount) {
+          optimalResult = {
+            photoAreaCm2: area,
+            pages,
+            pageCount: pages.length
+          };
+          break;
+        }
+      }
+
+      if (!optimalResult) {
+        const pages = computeLayout(repairEvents, { ...options, photoAreaCm2: minAreaCm2 });
+        optimalResult = {
+          photoAreaCm2: minAreaCm2,
+          pages,
+          pageCount: pages.length
+        };
+      }
+
+      return optimalResult;
+    }
+
     // --- PPTX Exporter (Supports 90-degree Rotation) ---
     function mmToInch(mm) {
       return mm / 25.4;
@@ -920,7 +968,8 @@
               h: mmToInch(item.height),
               options: {
                 fontSize: 15,
-                bold: true,
+                fontFace: 'PMingLiU',
+                bold: false,
                 underline: false,
                 color: '000000',
                 margin: [0, 0, 0, 0],
@@ -1040,17 +1089,20 @@
     let loadedRepairEvents = [];
     let photoBlobMap = new Map();
     let photoUrlMap = new Map();
+    let currentTargetPageCount = 1;
     let currentPhotoAreaCm2 = 28;
+    let currentComputedPages = [];
 
     const btnSelectFolder = document.getElementById('btnSelectFolder');
     const btnExportPptx = document.getElementById('btnExportPptx');
-    const photoAreaSlider = document.getElementById('photoAreaSlider');
-    const photoAreaValue = document.getElementById('photoAreaValue');
+    const pageCountSlider = document.getElementById('pageCountSlider');
+    const pageCountValue = document.getElementById('pageCountValue');
     const statusMessage = document.getElementById('statusMessage');
     const statsBadges = document.getElementById('statsBadges');
     const badgeEvents = document.getElementById('badgeEvents');
     const badgePhotos = document.getElementById('badgePhotos');
     const badgePages = document.getElementById('badgePages');
+    const badgeArea = document.getElementById('badgeArea');
     const emptyState = document.getElementById('emptyState');
     const pagesGrid = document.getElementById('pagesGrid');
     const loadingOverlay = document.getElementById('loadingOverlay');
@@ -1185,6 +1237,19 @@
           return;
         }
 
+        const { minPages, maxPages } = getPageCountRange(loadedRepairEvents);
+        pageCountSlider.min = minPages;
+        pageCountSlider.max = maxPages;
+        const defaultPages = Math.max(minPages, Math.min(maxPages, computeLayout(loadedRepairEvents, { photoAreaCm2: 28 }).length));
+        currentTargetPageCount = defaultPages;
+        pageCountSlider.value = currentTargetPageCount;
+        pageCountSlider.disabled = (minPages === maxPages);
+
+        const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount);
+        currentPhotoAreaCm2 = solved.photoAreaCm2;
+        currentComputedPages = solved.pages;
+        pageCountValue.textContent = `${currentTargetPageCount} 頁 (${currentPhotoAreaCm2} cm²)`;
+
         btnExportPptx.disabled = false;
         renderLayoutPreview();
 
@@ -1200,7 +1265,9 @@
     function renderLayoutPreview() {
       if (loadedRepairEvents.length === 0) return;
 
-      const pages = computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
+      const pages = (currentComputedPages && currentComputedPages.length > 0)
+        ? currentComputedPages
+        : computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
       const totalPhotos = loadedRepairEvents.reduce((sum, e) => sum + e.photos.length, 0);
 
       statusMessage.textContent = `已載入「${rootFolderName}」`;
@@ -1208,6 +1275,7 @@
       badgeEvents.textContent = `事件: ${loadedRepairEvents.length}`;
       badgePhotos.textContent = `照片: ${totalPhotos}`;
       badgePages.textContent = `頁數: ${pages.length} 頁`;
+      badgeArea.textContent = `照片面積: ${currentPhotoAreaCm2} cm²`;
 
       emptyState.style.display = 'none';
       pagesGrid.style.display = 'grid';
@@ -1276,9 +1344,12 @@
       });
     }
 
-    photoAreaSlider.addEventListener('input', (e) => {
-      currentPhotoAreaCm2 = parseInt(e.target.value, 10);
-      photoAreaValue.textContent = `${currentPhotoAreaCm2} cm²`;
+    pageCountSlider.addEventListener('input', (e) => {
+      currentTargetPageCount = parseInt(e.target.value, 10);
+      const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount);
+      currentPhotoAreaCm2 = solved.photoAreaCm2;
+      currentComputedPages = solved.pages;
+      pageCountValue.textContent = `${currentTargetPageCount} 頁 (${currentPhotoAreaCm2} cm²)`;
       renderLayoutPreview();
     });
 
@@ -1287,7 +1358,9 @@
 
       try {
         showLoading('正在產生 A4 簡報檔 (PPTX)...');
-        const pages = computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
+        const pages = (currentComputedPages && currentComputedPages.length > 0)
+          ? currentComputedPages
+          : computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
 
         await exportPptx(pages, photoBlobMap, {
           rootFolderName: rootFolderName,
@@ -1305,3 +1378,4 @@
   </script>
 </body>
 </html>
+
