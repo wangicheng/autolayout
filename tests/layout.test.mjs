@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos } from '../src/layout-engine.js';
+import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight } from '../src/layout-engine.js';
 
 test('naturalSort orders strings with numeric segments correctly', () => {
   const input = [
@@ -102,7 +102,7 @@ test('computeLayout vertically isolates multiple full-width atomic events with i
   assert.equal(pages.length, 1);
   const titles = pages[0].items.filter(i => i.type === 'title');
   assert.equal(titles.length, 2);
-  // Events are stacked vertically, second event below the first with at least inter-event spacing (6mm)
+  // Events are stacked vertically, second event below the first with at least inter-event spacing (8mm)
   assert.ok(titles[1].y > titles[0].y + 10);
 });
 
@@ -270,7 +270,7 @@ test('multiline long titles wrap correctly and do NOT overlap with photos undern
   // Every photo must start strictly below titleItem.y + titleItem.height
   for (const photo of photos) {
     assert.ok(
-      photo.y >= titleItem.y + titleItem.height + 2.99,
+      photo.y >= titleItem.y + titleItem.height + 1.49,
       `Photo Y (${photo.y}mm) must be >= title bottom (${titleItem.y + titleItem.height}mm) + titleSpacing`
     );
   }
@@ -411,7 +411,18 @@ test('computeLayout wraps long title within 92mm column width for paired event',
 
   // Photo must be below title + titleSpacing
   const photo1 = page.items.find(i => i.photoId === 'w1');
-  assert.ok(photo1.y >= longTitleItem.y + longTitleItem.height + 2.99);
+  assert.ok(photo1.y >= longTitleItem.y + longTitleItem.height + 1.49);
 });
 
+test('estimateTitleHeight accurately estimates single line titles without overestimating to multiple lines', () => {
+  // Title that fits within 92mm (~15-16 CJK chars or typical repair folder names)
+  assert.equal(estimateTitleHeight('1692浩正(115.07.10)', 92), 7.5);
+  assert.equal(estimateTitleHeight('KLB-8181鵬興(連結器)115.07.17', 92), 7.5);
 
+  // Title that fits within 190mm full width (~32-34 CJK chars)
+  assert.equal(estimateTitleHeight('KNA-9683鵬興(時速表)里程003925km 115.07.28 作業紀錄', 190), 7.5);
+
+  // Long titles that truly exceed column width wrap accurately
+  assert.equal(estimateTitleHeight('更換煞車總泵、真空輔助器、油管及全車煞車油循環清洗作業紀錄', 92), 15); // 2 lines
+  assert.equal(estimateTitleHeight('01 柴油引擎排氣系統微粒過濾器 (DPF) 及尿素噴射閥清潔與感測器校正更換作業流程紀錄', 190), 15); // 2 lines
+});

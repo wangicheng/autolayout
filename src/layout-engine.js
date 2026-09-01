@@ -53,31 +53,48 @@ export function calculatePhotoDimensions(widthPx, heightPx, targetAreaMm2, maxPr
  * @returns {number}
  */
 export function estimateTitleHeight(titleText, printableWidthMm = 190, fontSizePt = 15) {
-  let textWidthMm = 0;
-  if (typeof document !== 'undefined' && document.createElement) {
-    if (!estimateTitleHeight._ctx) {
-      const canvas = document.createElement('canvas');
-      estimateTitleHeight._ctx = canvas.getContext('2d');
+  if (!titleText) return 7.5;
+  const singleLineHeightMm = 7.5;
+  const lines = String(titleText).split('\n');
+  let totalLines = 0;
+
+  const measureLineWidth = (text) => {
+    if (!text) return 0;
+    if (typeof document !== 'undefined' && document.createElement) {
+      if (!estimateTitleHeight._ctx) {
+        const canvas = document.createElement('canvas');
+        estimateTitleHeight._ctx = canvas.getContext('2d');
+      }
+      const ctx = estimateTitleHeight._ctx;
+      const pxSize = Math.round(fontSizePt * (96 / 72));
+      ctx.font = `${pxSize}px "PMingLiU", "新細明體", "MingLiU", "細明體", serif`;
+      const metrics = ctx.measureText(text);
+      return metrics.width * (25.4 / 96);
+    } else {
+      const em = fontSizePt * (25.4 / 72);
+      let width = 0;
+      for (const char of text) {
+        if (/[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/.test(char)) {
+          width += em * 1.0;
+        } else if (/[A-Z%#@&WMwm]/.test(char)) {
+          width += em * 0.65;
+        } else if (/[ijl1!|:;.,'"()\[\]{}\\/ -]/.test(char)) {
+          width += em * 0.30;
+        } else {
+          width += em * 0.50;
+        }
+      }
+      return width;
     }
-    const ctx = estimateTitleHeight._ctx;
-    const pxSize = Math.round(fontSizePt * (96 / 72));
-    ctx.font = `bold ${pxSize}px sans-serif`;
-    const metrics = ctx.measureText(titleText || '');
-    textWidthMm = metrics.width * (25.4 / 96);
-  } else {
-    const text = titleText || '';
-    const cjkMatches = text.match(/[\u4e00-\u9fa5\u3040-\u30ff\uff00-\uffef]/g) || [];
-    const cjkCount = cjkMatches.length;
-    const wideAsciiMatches = text.match(/[A-Z%#@&]/g) || [];
-    const wideAsciiCount = wideAsciiMatches.length;
-    const otherCount = text.length - cjkCount - wideAsciiCount;
-    textWidthMm = cjkCount * 5.3 + wideAsciiCount * 3.8 + otherCount * 3.0;
+  };
+
+  for (const line of lines) {
+    const textWidthMm = measureLineWidth(line);
+    const wrappedLines = Math.max(1, Math.ceil((textWidthMm - 0.5) / printableWidthMm));
+    totalLines += wrappedLines;
   }
 
-  const usableWidthMm = Math.max(50, printableWidthMm - 6);
-  const lines = Math.max(1, Math.ceil(textWidthMm / usableWidthMm));
-  const singleLineHeightMm = 7.5;
-  return Math.max(7.5, lines * singleLineHeightMm);
+  return Math.max(7.5, totalLines * singleLineHeightMm);
 }
 
 /**
@@ -265,13 +282,15 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
     pageHeightMm = 297,
     marginMm = 10,
     photoSpacingMm = 2,
-    interEventSpacingMm = 6,
-    titleSpacingMm = 3
+    interEventSpacingMm = 8,
+    columnGapMm = 6,
+    titleSpacingMm = 1.5
   } = options;
 
   const printableWidth = pageWidthMm - 2 * marginMm; // 190mm
   const printableHeight = pageHeightMm - 2 * marginMm; // 277mm
-  const colWidth = (printableWidth - interEventSpacingMm) / 2; // 92mm
+  const colGap = columnGapMm ?? 6;
+  const colWidth = (printableWidth - colGap) / 2; // 92mm
   const yMin = marginMm; // 10mm
   const yMax = pageHeightMm - marginMm; // 287mm
 
@@ -484,7 +503,7 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
       emitPhotos(page, block.left.packResult.placedPhotos, marginMm, startY + block.left.overheadHeight, block.left.eventTitle);
 
       // Render right event
-      const rightX = marginMm + colWidth + interEventSpacingMm;
+      const rightX = marginMm + colWidth + colGap;
       page.items.push({
         type: 'title',
         text: block.right.eventTitle,

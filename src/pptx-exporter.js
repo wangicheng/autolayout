@@ -46,7 +46,8 @@ export function buildPresentationData(layoutPages, photoDataMap) {
           h: mmToInch(item.height),
           options: {
             fontSize: 15,
-            bold: true,
+            fontFace: 'PMingLiU',
+            bold: false,
             underline: false,
             color: '000000',
             margin: [0, 0, 0, 0],

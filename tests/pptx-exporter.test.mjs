@@ -41,7 +41,8 @@ test('buildPresentationData maps layout pages into slides with correct coordinat
   assert.equal(titleItem.text, 'Repair Event A');
   assert.ok(Math.abs(titleItem.x - mmToInch(10)) < 0.0001);
   assert.ok(Math.abs(titleItem.y - mmToInch(10)) < 0.0001);
-  assert.equal(titleItem.options.bold, true);
+  assert.equal(titleItem.options.bold, false);
+  assert.equal(titleItem.options.fontFace, 'PMingLiU');
   assert.equal(titleItem.options.underline, false);
 
   const photoItem = slide.items[1];
