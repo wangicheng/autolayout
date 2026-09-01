@@ -10,6 +10,6 @@ Generate and download an editable A4 portrait `.pptx` presentation (`{Folder}_�
 - [x] Convert Layout Page millimeter coordinates to PowerPoint inches
 - [x] Generate A4 portrait slides with PptxGenJS matching layout dimensions
 - [x] Embed original raw image binary blobs directly without recompression
-- [x] Render underlined Event Titles with exact styling
+- [x] Render Event Titles in PMingLiU font without bold
 - [x] Export presentation file named `{Folder}_維修照片排版.pptx`
 - [x] Automated tests verify PPTX generation structure

@@ -29,7 +29,7 @@ Implement Strategy A (2-Column Row Pairing) in the layout engine:
 
 1. **Column Geometry & Dimensions**:
    - Printable page width: $190\text{mm}$ ($210\text{mm} - 2 \times 10\text{mm}$ margin).
-   - Inter-event spacing (both horizontal column gap and vertical row gap): $6\text{mm}$.
+   - Column gap: $6\text{mm}$; vertical inter-event row spacing: $8\text{mm}$.
    - Half-column width: $(190\text{mm} - 6\text{mm}) / 2 = 92\text{mm}$.
    - Left column X origin: $10\text{mm}$; Right column X origin: $108\text{mm}$.
 

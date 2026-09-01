@@ -23,7 +23,7 @@ The application automatically groups photos into distinct Repair Events, scales 
 5. As an administrative user, I want Repair Photos to strictly maintain their original aspect ratio without cropping, stretching, or distortion, so that maintenance details and proof remain accurate.
 6. As a fleet administrator, I want photos within a Repair Event to be packed into tight 2D geometric clusters using bin-packing heuristics with 2mm intra-photo spacing, so that white space is minimized and photos fit efficiently on the page.
 7. As an administrative user, I want each Photo Cluster to be horizontally centered on the Layout Page, so that the document looks balanced and professional.
-8. As a fleet administrator, I want each Repair Event to be headed by its verbatim Event Title formatted in bold with an underline, so that distinct repair occurrences are clearly identified.
+8. As a fleet administrator, I want each Repair Event to be headed by its verbatim Event Title formatted in PMingLiU (新細明體) font without bold, so that distinct repair occurrences are clearly identified.
 9. As an administrative user, I want multiple Repair Events to pack onto the same Layout Page if space allows, so that the total page count is minimized.
 10. As an administrative user, I want an inter-event spacing above each subsequent Event Title, so that separate repair occurrences are visually isolated.
 11. As a fleet administrator, I want subsequent Repair Events to start on the current page only if there is sufficient vertical height for the Event Title plus at least one photo, so that orphan headings at the bottom of a page are completely prevented.
@@ -51,11 +51,12 @@ The application automatically groups photos into distinct Repair Events, scales 
   - The calculated Photo Cluster is horizontally centered on the Layout Page.
 - **Multi-Event Page Flow and Page Break Rules**:
   - Layout Pages are standard A4 portrait (210mm × 297mm) with 10mm margins on all four sides (printable area: 190mm × 277mm).
-  - An initial Repair Event begins with its Event Title (bold, underlined).
-  - A subsequent Repair Event can fit on the current Layout Page only if the remaining vertical space accommodates the inter-event spacing (6mm), the Event Title height, and at least the first row/photo of the new event's Photo Cluster. Otherwise, a page break occurs.
+  - An initial Repair Event begins with its Event Title (PMingLiU, regular weight).
+  - A subsequent Repair Event can fit on the current Layout Page only if the remaining vertical space accommodates the inter-event spacing (8mm), the Event Title height, title spacing (1.5mm), and at least the first row/photo of the new event's Photo Cluster. Otherwise, a page break occurs.
   - If a Repair Event's Photo Cluster exceeds the remaining page height, it splits across pages. On each continuation page, the full Event Title is repeated with a continuation suffix (e.g., ' (續)').
 - **High-Fidelity PPTX Export**:
   - Utilizes PptxGenJS to generate an A4 portrait .pptx presentation.
+  - Formats Event Titles using fixed PMingLiU (新細明體) font without bold or underline.
   - Embeds the original image files directly as raw binary blobs to prevent any compression artifacts or resolution loss.
   - Accurately translates millimeter layout coordinates to PowerPoint inches (1 in = 25.4 mm).
   - Automatically names the output file {Folder}_維修照片排版.pptx based on the root folder name.
