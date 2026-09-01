@@ -102,7 +102,7 @@ test('computeLayout vertically isolates multiple full-width atomic events with i
   assert.equal(pages.length, 1);
   const titles = pages[0].items.filter(i => i.type === 'title');
   assert.equal(titles.length, 2);
-  // Events are stacked vertically, second event below the first with at least inter-event spacing (8mm)
+  // Events are stacked vertically, second event below the first with at least inter-event spacing (9mm)
   assert.ok(titles[1].y > titles[0].y + 10);
 });
 
@@ -270,7 +270,7 @@ test('multiline long titles wrap correctly and do NOT overlap with photos undern
   // Every photo must start strictly below titleItem.y + titleItem.height
   for (const photo of photos) {
     assert.ok(
-      photo.y >= titleItem.y + titleItem.height + 1.49,
+      photo.y >= titleItem.y + titleItem.height + 0.49,
       `Photo Y (${photo.y}mm) must be >= title bottom (${titleItem.y + titleItem.height}mm) + titleSpacing`
     );
   }
@@ -411,7 +411,7 @@ test('computeLayout wraps long title within 92mm column width for paired event',
 
   // Photo must be below title + titleSpacing
   const photo1 = page.items.find(i => i.photoId === 'w1');
-  assert.ok(photo1.y >= longTitleItem.y + longTitleItem.height + 1.49);
+  assert.ok(photo1.y >= longTitleItem.y + longTitleItem.height + 0.49);
 });
 
 test('estimateTitleHeight accurately estimates single line titles without overestimating to multiple lines', () => {

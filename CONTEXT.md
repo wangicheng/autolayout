@@ -39,7 +39,7 @@ _Avoid_: Slide deck, report file, document export
 - A **Repair Event** contains multiple **Repair Photos** packed into a **Photo Cluster** using 2D rectangle skyline bin-packing with 90-degree rotation evaluation
 - All **Repair Photos** maintain the exact same **Photo Area** and original aspect ratio (\(w = \sqrt{A \cdot r}, h = \sqrt{A / r}\) or \(w = \sqrt{A / r}, h = \sqrt{A \cdot r}\) when rotated), capped at maximum printable width (190mm)
 - Intra-photo spacing within a **Photo Cluster** is fixed at 2mm, and each cluster is horizontally centered on the **Layout Page**
-- An inter-event spacing of 8mm (and 1.5mm title-to-photo spacing) visually isolates distinct **Repair Events** with their non-bold **Event Title**
+- An inter-event spacing of 9mm (and 0.5mm title-to-photo spacing) visually isolates distinct **Repair Events** with their non-bold **Event Title**
 - Small **Repair Events** (with \(\le 2\) photos fitting within half printable width 92mm) are paired side-by-side in dual-column rows with 6mm horizontal gap to optimize page utilization
 - A **Repair Event** is an atomic block that cannot be split across pages unless the event itself cannot fit within a single full A4 page
 - When an oversized **Repair Event** spans multiple pages, subsequent pages repeat the **Event Title** with a `(續)` continuation suffix

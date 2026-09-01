@@ -282,9 +282,9 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
     pageHeightMm = 297,
     marginMm = 10,
     photoSpacingMm = 2,
-    interEventSpacingMm = 8,
+    interEventSpacingMm = 9,
     columnGapMm = 6,
-    titleSpacingMm = 1.5
+    titleSpacingMm = 0.5
   } = options;
 
   const printableWidth = pageWidthMm - 2 * marginMm; // 190mm

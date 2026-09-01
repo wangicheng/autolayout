@@ -52,7 +52,7 @@ The application automatically groups photos into distinct Repair Events, scales 
 - **Multi-Event Page Flow and Page Break Rules**:
   - Layout Pages are standard A4 portrait (210mm × 297mm) with 10mm margins on all four sides (printable area: 190mm × 277mm).
   - An initial Repair Event begins with its Event Title (PMingLiU, regular weight).
-  - A subsequent Repair Event can fit on the current Layout Page only if the remaining vertical space accommodates the inter-event spacing (8mm), the Event Title height, title spacing (1.5mm), and at least the first row/photo of the new event's Photo Cluster. Otherwise, a page break occurs.
+  - A subsequent Repair Event can fit on the current Layout Page only if the remaining vertical space accommodates the inter-event spacing (9mm), the Event Title height, title spacing (0.5mm), and at least the first row/photo of the new event's Photo Cluster. Otherwise, a page break occurs.
   - If a Repair Event's Photo Cluster exceeds the remaining page height, it splits across pages. On each continuation page, the full Event Title is repeated with a continuation suffix (e.g., ' (續)').
 - **High-Fidelity PPTX Export**:
   - Utilizes PptxGenJS to generate an A4 portrait .pptx presentation.
