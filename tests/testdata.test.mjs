@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { computeLayout, naturalSort, getPageCountRange, findMaxPhotoAreaForPageCount } from '../src/layout-engine.js';
+import { computeLayout, naturalSort, getPageCountRange, findMaxPhotoAreaForPageCount, extractVendor } from '../src/layout-engine.js';
 import { buildPresentationData } from '../src/pptx-exporter.js';
 
 function getImageDimensions(filePath) {
@@ -97,6 +97,45 @@ test('validates layout computation on real testdata directory', () => {
   }
 
   assert.equal(totalLayoutPhotos, totalInputPhotos, 'Every photo should be placed exactly once on a layout page');
+
+
+  // Verify vendor grouping contiguity on real testdata
+  const vendorPageMap = new Map();
+  pages.forEach((page, pIdx) => {
+    for (const item of page.items) {
+      if (item.type === 'title') {
+        const v = extractVendor(item.eventTitle) || '其他';
+        if (!vendorPageMap.has(v)) vendorPageMap.set(v, new Set());
+        vendorPageMap.get(v).add(pIdx);
+      }
+    }
+  });
+
+  for (const [v, pageSet] of vendorPageMap.entries()) {
+    const pageArr = Array.from(pageSet).sort((a, b) => a - b);
+    for (let i = 0; i < pageArr.length - 1; i++) {
+      assert.equal(pageArr[i + 1], pageArr[i] + 1, `Vendor ${v} pages must be contiguous (got ${pageArr.join(', ')})`);
+    }
+  }
+
+  // Verify that any side-by-side paired row contains ONLY events from the same vendor
+  for (const page of pages) {
+    const pairedTitles = page.items.filter(i => i.type === 'title' && Math.abs(i.width - 92) < 1);
+    // Group paired titles by Y coordinate (same row)
+    const rowMap = new Map();
+    for (const t of pairedTitles) {
+      const yKey = Math.round(t.y * 10);
+      if (!rowMap.has(yKey)) rowMap.set(yKey, []);
+      rowMap.get(yKey).push(t);
+    }
+    for (const [yKey, rowTitles] of rowMap.entries()) {
+      if (rowTitles.length === 2) {
+        const vLeft = extractVendor(rowTitles[0].eventTitle);
+        const vRight = extractVendor(rowTitles[1].eventTitle);
+        assert.equal(vLeft, vRight, `Paired row at y=${yKey/10} must have identical vendor (got ${vLeft} and ${vRight})`);
+      }
+    }
+  }
 
   // Verify PPTX generation data structure
   const mockPhotoDataMap = {};

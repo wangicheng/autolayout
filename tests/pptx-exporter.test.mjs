@@ -35,7 +35,7 @@ test('buildPresentationData maps layout pages into slides with correct coordinat
   assert.equal(presentationData.slides.length, 1);
   const slide = presentationData.slides[0];
 
-  assert.equal(slide.items.length, 2);
+  assert.equal(slide.items.length, 3);
   const titleItem = slide.items[0];
   assert.equal(titleItem.type, 'text');
   assert.equal(titleItem.text, 'Repair Event A');
@@ -50,4 +50,32 @@ test('buildPresentationData maps layout pages into slides with correct coordinat
   assert.equal(photoItem.data, 'data:image/jpeg;base64,mockdata');
   assert.ok(Math.abs(photoItem.w - mmToInch(80)) < 0.0001);
   assert.ok(Math.abs(photoItem.h - mmToInch(60)) < 0.0001);
+
+  const pageNumItem = slide.items[2];
+  assert.equal(pageNumItem.type, 'text');
+  assert.equal(pageNumItem.text, '1 / 1');
+  assert.ok(Math.abs(pageNumItem.x - mmToInch(10)) < 0.0001);
+  assert.ok(Math.abs(pageNumItem.y - mmToInch(289)) < 0.0001);
+  assert.ok(Math.abs(pageNumItem.w - mmToInch(190)) < 0.0001);
+  assert.ok(Math.abs(pageNumItem.h - mmToInch(5)) < 0.0001);
+  assert.equal(pageNumItem.options.align, 'center');
+});
+
+test('buildPresentationData renders correct page number footer on each slide for multi-page documents', () => {
+  const layoutPages = [
+    { pageIndex: 0, items: [] },
+    { pageIndex: 1, items: [] },
+    { pageIndex: 2, items: [] }
+  ];
+
+  const presentationData = buildPresentationData(layoutPages, {});
+  assert.equal(presentationData.slides.length, 3);
+
+  for (let i = 0; i < 3; i++) {
+    const slide = presentationData.slides[i];
+    const footerItem = slide.items.find(it => it.type === 'text' && it.text === `${i + 1} / 3`);
+    assert.ok(footerItem, `Slide ${i + 1} must have page number footer`);
+    assert.equal(footerItem.options.align, 'center');
+    assert.equal(footerItem.options.fontFace, 'PMingLiU');
+  }
 });

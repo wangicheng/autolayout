@@ -269,6 +269,58 @@ export function packPhotos2D(photos, maxWidthMm = 190, maxHeightMm = Infinity, p
 }
 
 /**
+ * Extracts vendor name from folder title or text.
+ * Common format: [Vehicle Plate][Vendor]([Items])[Mileage][Date]
+ * Examples:
+ * - "1692浩正(115.07.10)" -> "浩正"
+ * - "KLB-8181鵬興(連結器)115.07.17" -> "鵬興"
+ * - "KLB-9559板台65-HS鵬興(115.07.10)" -> "鵬興"
+ * - "KNB-7113 A3板台鵬興(更換風龜)403497KM(115.07.10)" -> "鵬興"
+ * - "KNB-7317博學台糖加油站救車(更換駐車開關)102008km 115.07.10" -> "博學"
+ * - "KNB-7317昇興水箱(水箱，集風罩，上水管,中冷器)115.07.28" -> "昇興水箱"
+ * @param {string} title
+ * @returns {string}
+ */
+export function extractVendor(title) {
+  if (!title || typeof title !== 'string') return '';
+
+  // 1. Primary rule (Standard format): [Vehicle Plate]([Vendor])[Repair Items]...
+  const plateWithParenRegex = /^[\s_,-]*([A-Z0-9]{2,4}[-_][A-Z0-9]{2,4}|\d{3,5})(?:\s*(?:[A-Z0-9]{1,4})?板台(?:[A-Z0-9]{2,4}[-_]?[A-Z0-9]{2,4})?)?[\s_,-]*[\(（]([^\)）]+)[\)）]/i;
+  const parenMatch = title.match(plateWithParenRegex);
+  if (parenMatch) {
+    const candidate = parenMatch[2].trim();
+    if (!/^(?:\d{2,4}[./-]\d{1,2}[./-]\d{1,2}|\d{6,8})$/.test(candidate) && !/^\d+\s*(?:km|KM)$/i.test(candidate)) {
+      if (/[\u4e00-\u9fa5a-zA-Z]/.test(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  // 2. Fallback rule: [Vehicle Plate][Vendor]([Repair Items])...
+  const plateRegex = /^[\s_,-]*([A-Z0-9]{2,4}[-_][A-Z0-9]{2,4}|\d{3,5})(?:\s*(?:[A-Z0-9]{1,4})?板台(?:[A-Z0-9]{2,4}[-_]?[A-Z0-9]{2,4})?)?[\s_,-]*/i;
+  const match = title.match(plateRegex);
+  if (!match || !match[0]) return '';
+
+  let rest = title.slice(match[0].length).trim();
+  if (!rest) return '';
+
+  rest = rest.replace(/\([^)]*\)/g, ' ').replace(/（[^）]*）/g, ' ');
+  rest = rest.replace(/(?:里程)?\s*\d+\s*(?:km|KM)/gi, ' ');
+  rest = rest.replace(/[\s_,-]*(?:\d{2,4}[./-]\d{1,2}[./-]\d{1,2}|\d{6,8})\s*$/g, ' ');
+
+  const actionMatch = rest.match(/^(.+?)(?:台糖加油站|加油站|交流道|路邊|休息站|救車|外修|保養|維修)/);
+  if (actionMatch && actionMatch[1].trim()) {
+    rest = actionMatch[1].trim();
+  }
+
+  const vendorToken = rest.trim().split(/[\s_,-]+/)[0];
+  if (/[\u4e00-\u9fa5a-zA-Z]/.test(vendorToken)) {
+    return vendorToken;
+  }
+  return '';
+}
+
+/**
  * Phase 3: Oversized Event Splitting & Pagination via BFD 1D Bin Packing
  * @param {Array<Object>} repairEvents
  * @param {Object} [options]
@@ -298,164 +350,15 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
     return [];
   }
 
-  const oversizedBlocks = [];
-  const atomicCandidates = [];
-
+  // 1. Group events by vendor (preserving first-appearance order, with events naturally sorted within each vendor)
+  const vendorGroups = new Map();
   for (const event of repairEvents) {
-    const rawPhotos = (event.photos || []).map(p => {
-      const dims = calculatePhotoDimensions(p.width, p.height, photoAreaMm2, printableWidth);
-      return {
-        id: p.id,
-        name: p.name,
-        ...dims
-      };
-    });
-
-    if (rawPhotos.length === 0) continue;
-
-    // Check half-width eligibility (small events with <= 2 photos fitting in colWidth)
-    let halfWidthEligible = false;
-    let halfPackResult = null;
-    let titleHHalf = 0;
-    let overheadHHalf = 0;
-
-    if (rawPhotos.length <= 2) {
-      titleHHalf = estimateTitleHeight(event.title, colWidth);
-      overheadHHalf = titleHHalf + titleSpacingMm;
-      const maxPhotoHOnBlankCol = printableHeight - overheadHHalf;
-      halfPackResult = packEventPhotos(rawPhotos, colWidth, maxPhotoHOnBlankCol, photoSpacingMm);
-      if (halfPackResult.unplacedPhotos.length === 0 && halfPackResult.clusterWidth <= colWidth + 0.01) {
-        halfWidthEligible = true;
-      }
+    const v = event.vendor || extractVendor(event.title) || '';
+    if (!vendorGroups.has(v)) {
+      vendorGroups.set(v, []);
     }
-
-    // Full-width trial pack
-    const titleH = estimateTitleHeight(event.title, printableWidth);
-    const overheadH = titleH + titleSpacingMm;
-    const maxPhotoHOnBlankPage = printableHeight - overheadH;
-    const trialPack = packEventPhotos(rawPhotos, printableWidth, maxPhotoHOnBlankPage, photoSpacingMm);
-
-    if (trialPack.unplacedPhotos.length === 0) {
-      const totalH = overheadH + trialPack.clusterHeight;
-      atomicCandidates.push({
-        isHalfWidthEligible: halfWidthEligible,
-        eventTitle: event.title,
-        titleHeight: titleH,
-        overheadHeight: overheadH,
-        clusterWidth: trialPack.clusterWidth,
-        clusterHeight: trialPack.clusterHeight,
-        totalHeight: totalH,
-        packResult: trialPack,
-        halfPack: halfWidthEligible ? {
-          titleHeight: titleHHalf,
-          overheadHeight: overheadHHalf,
-          clusterWidth: halfPackResult.clusterWidth,
-          clusterHeight: halfPackResult.clusterHeight,
-          totalHeight: overheadHHalf + halfPackResult.clusterHeight,
-          packResult: halfPackResult
-        } : null
-      });
-    } else {
-      let remaining = rawPhotos;
-      let partIndex = 0;
-
-      while (remaining.length > 0) {
-        const isContinuation = partIndex > 0;
-        const displayTitle = isContinuation ? `${event.title} (續)` : event.title;
-        const partTitleH = estimateTitleHeight(displayTitle, printableWidth);
-        const partOverheadH = partTitleH + titleSpacingMm;
-        const availH = printableHeight - partOverheadH;
-
-        const partPack = packEventPhotos(remaining, printableWidth, availH, photoSpacingMm);
-
-        if (partPack.placedPhotos.length === 0 && remaining.length > 0) {
-          const forcedPhoto = remaining[0];
-          const singlePack = packEventPhotos([forcedPhoto], printableWidth, Infinity, photoSpacingMm);
-          oversizedBlocks.push({
-            isOversized: true,
-            isContinuation,
-            displayTitle,
-            eventTitle: event.title,
-            titleHeight: partTitleH,
-            overheadHeight: partOverheadH,
-            clusterWidth: singlePack.clusterWidth,
-            clusterHeight: singlePack.clusterHeight,
-            totalHeight: Math.min(printableHeight, partOverheadH + singlePack.clusterHeight),
-            packResult: singlePack
-          });
-          remaining = remaining.slice(1);
-        } else {
-          oversizedBlocks.push({
-            isOversized: true,
-            isContinuation,
-            displayTitle,
-            eventTitle: event.title,
-            titleHeight: partTitleH,
-            overheadHeight: partOverheadH,
-            clusterWidth: partPack.clusterWidth,
-            clusterHeight: partPack.clusterHeight,
-            totalHeight: Math.min(printableHeight, partOverheadH + partPack.clusterHeight),
-            packResult: partPack
-          });
-          remaining = partPack.unplacedPhotos;
-        }
-
-        partIndex++;
-      }
-    }
+    vendorGroups.get(v).push(event);
   }
-
-  // Assemble atomic blocks: pair consecutive half-width eligible items
-  const atomicBlocks = [];
-  let pendingHalfWidth = null;
-
-  for (const cand of atomicCandidates) {
-    if (cand.isHalfWidthEligible) {
-      if (pendingHalfWidth) {
-        const left = {
-          eventTitle: pendingHalfWidth.eventTitle,
-          ...pendingHalfWidth.halfPack
-        };
-        const right = {
-          eventTitle: cand.eventTitle,
-          ...cand.halfPack
-        };
-        atomicBlocks.push({
-          isPair: true,
-          left,
-          right,
-          totalHeight: Math.max(left.totalHeight, right.totalHeight)
-        });
-        pendingHalfWidth = null;
-      } else {
-        pendingHalfWidth = cand;
-      }
-    } else {
-      if (pendingHalfWidth) {
-        atomicBlocks.push({
-          isPair: false,
-          isHalfWidth: false,
-          ...pendingHalfWidth
-        });
-        pendingHalfWidth = null;
-      }
-      atomicBlocks.push({
-        isPair: false,
-        isHalfWidth: false,
-        ...cand
-      });
-    }
-  }
-
-  if (pendingHalfWidth) {
-    atomicBlocks.push({
-      isPair: false,
-      isHalfWidth: false,
-      ...pendingHalfWidth
-    });
-  }
-
-  atomicBlocks.sort((a, b) => b.totalHeight - a.totalHeight);
 
   const pages = [];
 
@@ -533,41 +436,216 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
     }
   }
 
-  for (const ob of oversizedBlocks) {
-    const page = createPage();
-    renderBlockToPage(page, ob, yMin);
-    page.currentY = yMin + ob.totalHeight + interEventSpacingMm;
-  }
+  for (const [vendor, events] of vendorGroups.entries()) {
+    const oversizedBlocks = [];
+    const atomicCandidates = [];
 
-  for (const block of atomicBlocks) {
-    let bestPageIndex = -1;
-    let minRemainingHeight = Infinity;
+    for (const event of events) {
+      const rawPhotos = (event.photos || []).map(p => {
+        const dims = calculatePhotoDimensions(p.width, p.height, photoAreaMm2, printableWidth);
+        return {
+          id: p.id,
+          name: p.name,
+          ...dims
+        };
+      });
 
-    for (let p = 0; p < pages.length; p++) {
-      const page = pages[p];
-      const spaceLeft = yMax - page.currentY;
-      if (spaceLeft >= block.totalHeight - 0.01) {
-        const rem = spaceLeft - block.totalHeight;
-        if (rem < minRemainingHeight) {
-          minRemainingHeight = rem;
-          bestPageIndex = p;
+      if (rawPhotos.length === 0) continue;
+
+      // Check half-width eligibility (small events with <= 2 photos fitting in colWidth)
+      let halfWidthEligible = false;
+      let halfPackResult = null;
+      let titleHHalf = 0;
+      let overheadHHalf = 0;
+
+      if (rawPhotos.length <= 2) {
+        titleHHalf = estimateTitleHeight(event.title, colWidth);
+        overheadHHalf = titleHHalf + titleSpacingMm;
+        const maxPhotoHOnBlankCol = printableHeight - overheadHHalf;
+        halfPackResult = packEventPhotos(rawPhotos, colWidth, maxPhotoHOnBlankCol, photoSpacingMm);
+        if (halfPackResult.unplacedPhotos.length === 0 && halfPackResult.clusterWidth <= colWidth + 0.01) {
+          halfWidthEligible = true;
+        }
+      }
+
+      // Full-width trial pack
+      const titleH = estimateTitleHeight(event.title, printableWidth);
+      const overheadH = titleH + titleSpacingMm;
+      const maxPhotoHOnBlankPage = printableHeight - overheadH;
+      const trialPack = packEventPhotos(rawPhotos, printableWidth, maxPhotoHOnBlankPage, photoSpacingMm);
+
+      if (trialPack.unplacedPhotos.length === 0) {
+        const totalH = overheadH + trialPack.clusterHeight;
+        atomicCandidates.push({
+          isHalfWidthEligible: halfWidthEligible,
+          eventTitle: event.title,
+          vendor,
+          titleHeight: titleH,
+          overheadHeight: overheadH,
+          clusterWidth: trialPack.clusterWidth,
+          clusterHeight: trialPack.clusterHeight,
+          totalHeight: totalH,
+          packResult: trialPack,
+          halfPack: halfWidthEligible ? {
+            titleHeight: titleHHalf,
+            overheadHeight: overheadHHalf,
+            clusterWidth: halfPackResult.clusterWidth,
+            clusterHeight: halfPackResult.clusterHeight,
+            totalHeight: overheadHHalf + halfPackResult.clusterHeight,
+            packResult: halfPackResult
+          } : null
+        });
+      } else {
+        let remaining = rawPhotos;
+        let partIndex = 0;
+
+        while (remaining.length > 0) {
+          const isContinuation = partIndex > 0;
+          const displayTitle = isContinuation ? `${event.title} (續)` : event.title;
+          const partTitleH = estimateTitleHeight(displayTitle, printableWidth);
+          const partOverheadH = partTitleH + titleSpacingMm;
+          const availH = printableHeight - partOverheadH;
+
+          const partPack = packEventPhotos(remaining, printableWidth, availH, photoSpacingMm);
+
+          if (partPack.placedPhotos.length === 0 && remaining.length > 0) {
+            const forcedPhoto = remaining[0];
+            const singlePack = packEventPhotos([forcedPhoto], printableWidth, Infinity, photoSpacingMm);
+            oversizedBlocks.push({
+              isOversized: true,
+              isContinuation,
+              displayTitle,
+              eventTitle: event.title,
+              vendor,
+              titleHeight: partTitleH,
+              overheadHeight: partOverheadH,
+              clusterWidth: singlePack.clusterWidth,
+              clusterHeight: singlePack.clusterHeight,
+              totalHeight: Math.min(printableHeight, partOverheadH + singlePack.clusterHeight),
+              packResult: singlePack
+            });
+            remaining = remaining.slice(1);
+          } else {
+            oversizedBlocks.push({
+              isOversized: true,
+              isContinuation,
+              displayTitle,
+              eventTitle: event.title,
+              vendor,
+              titleHeight: partTitleH,
+              overheadHeight: partOverheadH,
+              clusterWidth: partPack.clusterWidth,
+              clusterHeight: partPack.clusterHeight,
+              totalHeight: Math.min(printableHeight, partOverheadH + partPack.clusterHeight),
+              packResult: partPack
+            });
+            remaining = partPack.unplacedPhotos;
+          }
+
+          partIndex++;
         }
       }
     }
 
-    let targetPage;
-    if (bestPageIndex !== -1) {
-      targetPage = pages[bestPageIndex];
-    } else {
-      targetPage = createPage();
+    // Assemble atomic blocks: pair consecutive half-width eligible items ONLY within this vendor
+    const atomicBlocks = [];
+    let pendingHalfWidth = null;
+
+    for (const cand of atomicCandidates) {
+      if (cand.isHalfWidthEligible) {
+        if (pendingHalfWidth) {
+          const left = {
+            eventTitle: pendingHalfWidth.eventTitle,
+            ...pendingHalfWidth.halfPack
+          };
+          const right = {
+            eventTitle: cand.eventTitle,
+            ...cand.halfPack
+          };
+          atomicBlocks.push({
+            isPair: true,
+            vendor,
+            left,
+            right,
+            totalHeight: Math.max(left.totalHeight, right.totalHeight)
+          });
+          pendingHalfWidth = null;
+        } else {
+          pendingHalfWidth = cand;
+        }
+      } else {
+        if (pendingHalfWidth) {
+          atomicBlocks.push({
+            isPair: false,
+            isHalfWidth: false,
+            vendor,
+            ...pendingHalfWidth
+          });
+          pendingHalfWidth = null;
+        }
+        atomicBlocks.push({
+          isPair: false,
+          isHalfWidth: false,
+          vendor,
+          ...cand
+        });
+      }
     }
 
-    renderBlockToPage(targetPage, block, targetPage.currentY);
-    targetPage.currentY += block.totalHeight + interEventSpacingMm;
+    if (pendingHalfWidth) {
+      atomicBlocks.push({
+        isPair: false,
+        isHalfWidth: false,
+        vendor,
+        ...pendingHalfWidth
+      });
+    }
+
+    // Place oversized blocks for this vendor
+    for (const ob of oversizedBlocks) {
+      const page = createPage();
+      renderBlockToPage(page, ob, yMin);
+      page.currentY = yMin + ob.totalHeight + interEventSpacingMm;
+    }
+
+    // Sort atomic blocks descending by height for Best Fit Decreasing (BFD) within this vendor
+    atomicBlocks.sort((a, b) => b.totalHeight - a.totalHeight);
+
+    // Vendor's atomic blocks only search pages starting from vendorStartPageIndex to keep vendors contiguous
+    const vendorStartPageIndex = Math.max(0, pages.length - 1);
+
+    for (const block of atomicBlocks) {
+      let bestPageIndex = -1;
+      let minRemainingHeight = Infinity;
+
+      for (let p = vendorStartPageIndex; p < pages.length; p++) {
+        const page = pages[p];
+        const spaceLeft = yMax - page.currentY;
+        if (spaceLeft >= block.totalHeight - 0.01) {
+          const rem = spaceLeft - block.totalHeight;
+          if (rem < minRemainingHeight) {
+            minRemainingHeight = rem;
+            bestPageIndex = p;
+          }
+        }
+      }
+
+      let targetPage;
+      if (bestPageIndex !== -1) {
+        targetPage = pages[bestPageIndex];
+      } else {
+        targetPage = createPage();
+      }
+
+      renderBlockToPage(targetPage, block, targetPage.currentY);
+      targetPage.currentY += block.totalHeight + interEventSpacingMm;
+    }
   }
 
   return pages.map(p => ({
     pageIndex: p.pageIndex,
+    pageNumber: p.pageIndex + 1,
+    totalPages: pages.length,
     widthMm: pageWidthMm,
     heightMm: pageHeightMm,
     marginMm: marginMm,

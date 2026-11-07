@@ -94,6 +94,30 @@ export function buildPresentationData(layoutPages, photoDataMap) {
       }
     }
 
+    // Add page number at bottom of every slide
+    const totalPages = layoutPages.length;
+    const pageNum = page.pageNumber || (page.pageIndex + 1);
+    slideItems.push({
+      type: 'text',
+      text: `${pageNum} / ${totalPages}`,
+      x: mmToInch(10),
+      y: mmToInch(289),
+      w: mmToInch(190),
+      h: mmToInch(5),
+      options: {
+        fontSize: 10,
+        fontFace: 'PMingLiU',
+        bold: false,
+        underline: false,
+        color: '555555',
+        margin: [0, 0, 0, 0],
+        align: 'center',
+        valign: 'middle',
+        wrap: false,
+        isTextBox: true
+      }
+    });
+
     slides.push({
       pageIndex: page.pageIndex,
       items: slideItems

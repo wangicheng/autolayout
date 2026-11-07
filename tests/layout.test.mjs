@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight, getPageCountRange, findMaxPhotoAreaForPageCount } from '../src/layout-engine.js';
+import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight, getPageCountRange, findMaxPhotoAreaForPageCount, extractVendor } from '../src/layout-engine.js';
 
 test('naturalSort orders strings with numeric segments correctly', () => {
   const input = [
@@ -483,6 +483,114 @@ test('findMaxPhotoAreaForPageCount handles edge cases cleanly', () => {
   assert.ok(singleResult.photoAreaCm2 > 60, `Single photo on 1 page can expand beyond 60cm² (got ${singleResult.photoAreaCm2}cm²)`);
 });
 
+test('extractVendor extracts vendor correctly from vehicle folder names and returns empty for generic names', () => {
+  // Standard format from 11510: [Vehicle Plate]([Vendor])[Repair Items]...
+  assert.equal(extractVendor('017-Y3(鵬興)更換煞車鼓789315KM 115.10.28'), '鵬興');
+  assert.equal(extractVendor('KLB-8130(鵬興)更換副水箱.變速箱高低檔作動軸蓋115.10.27'), '鵬興');
+  assert.equal(extractVendor('KLB-8205(鵬興)排檔模組115.10.19'), '鵬興');
+  assert.equal(extractVendor('KLB-9383(志發板台)子車修理護柵.309936KM 115.10.08'), '志發板台');
+  assert.equal(extractVendor('KNA-9683(福滿電機)更換高壓冷氣管電線16616KM 115.10.20'), '福滿電機');
+  assert.equal(extractVendor('KNB-7113(福滿電機)更換電瓶,發電機417165KM  115.10.28'), '福滿電機');
+  assert.equal(extractVendor('KNC-8860(福滿電機)散熱片.冷氣風箱.白干 115.10.31'), '福滿電機');
 
+  // Fallback format
+  assert.equal(extractVendor('1692浩正(115.07.10)'), '浩正');
+  assert.equal(extractVendor('KLB-8181鵬興(連結器)115.07.17'), '鵬興');
+  assert.equal(extractVendor('KLB-9559板台65-HS鵬興(115.07.10)'), '鵬興');
+  assert.equal(extractVendor('KNA-9683鵬興 000813km 115.07.09'), '鵬興');
+  assert.equal(extractVendor('KNB-7113 A3板台鵬興(更換風龜)403497KM(115.07.10)'), '鵬興');
+  assert.equal(extractVendor('KNB-7317博學台糖加油站救車(更換駐車開關)102008km 115.07.10'), '博學');
+  assert.equal(extractVendor('KNB-7317昇興水箱(水箱，集風罩，上水管,中冷器)115.07.28'), '昇興水箱');
 
+  // Generic non-vendor names
+  assert.equal(extractVendor('Small 1'), '');
+  assert.equal(extractVendor('Event Left (1 photo)'), '');
+  assert.equal(extractVendor('更換煞車總泵'), '');
+});
+
+test('computeLayout groups 11510 standard format events by vendor contiguously with vendor-isolated pairing', () => {
+  const events = [
+    { title: '017-Y3(鵬興)更換煞車鼓789315KM 115.10.28', photos: [{ id: '1', name: '1.jpg', width: 4000, height: 3000 }, { id: '2', name: '2.jpg', width: 4000, height: 3000 }] },
+    { title: 'KLB-9383(志發板台)子車修理護柵.309936KM 115.10.08', photos: [{ id: '3', name: '3.jpg', width: 4000, height: 3000 }, { id: '4', name: '4.jpg', width: 4000, height: 3000 }] },
+    { title: 'KLB-8205(鵬興)排檔模組115.10.19', photos: [{ id: '5', name: '5.jpg', width: 4000, height: 3000 }, { id: '6', name: '6.jpg', width: 4000, height: 3000 }] },
+    { title: 'KNA-9683(福滿電機)更換高壓冷氣管電線16616KM 115.10.20', photos: [{ id: '7', name: '7.jpg', width: 4000, height: 3000 }] },
+    { title: 'KNC-8860(福滿電機)散熱片.冷氣風箱.白干 115.10.31', photos: [{ id: '8', name: '8.jpg', width: 4000, height: 3000 }] }
+  ];
+
+  const pages = computeLayout(events, { photoAreaCm2: 28 });
+  const allTitles = [];
+  pages.forEach(p => allTitles.push(...p.items.filter(i => i.type === 'title')));
+
+  const px1 = allTitles.find(t => t.eventTitle.includes('017-Y3'));
+  const px2 = allTitles.find(t => t.eventTitle.includes('KLB-8205'));
+  assert.ok(px1 && px2);
+  assert.ok(Math.abs(px1.width - 92) < 0.1);
+  assert.ok(Math.abs(px2.width - 92) < 0.1);
+  assert.ok(Math.abs(px1.y - px2.y) < 0.1);
+
+  const fm1 = allTitles.find(t => t.eventTitle.includes('KNA-9683'));
+  const fm2 = allTitles.find(t => t.eventTitle.includes('KNC-8860'));
+  assert.ok(fm1 && fm2);
+  assert.ok(Math.abs(fm1.width - 92) < 0.1);
+  assert.ok(Math.abs(fm2.width - 92) < 0.1);
+  assert.ok(Math.abs(fm1.y - fm2.y) < 0.1);
+
+  const zf = allTitles.find(t => t.eventTitle.includes('KLB-9383'));
+  assert.ok(zf);
+  assert.ok(Math.abs(zf.width - 190) < 0.1);
+});
+
+test('computeLayout groups photos from the same vendor contiguously and prevents cross-vendor interleaving', () => {
+  const events = [
+    { title: 'KLB-8181鵬興(項目1)', photos: [{ id: 'p1', name: '1.jpg', width: 4000, height: 3000 }, { id: 'p2', name: '2.jpg', width: 4000, height: 3000 }, { id: 'p3', name: '3.jpg', width: 4000, height: 3000 }, { id: 'p4', name: '4.jpg', width: 4000, height: 3000 }] },
+    { title: '1692浩正(項目1)', photos: [{ id: 'h1', name: 'h1.jpg', width: 4000, height: 3000 }, { id: 'h2', name: 'h2.jpg', width: 4000, height: 3000 }, { id: 'h3', name: 'h3.jpg', width: 4000, height: 3000 }, { id: 'h4', name: 'h4.jpg', width: 4000, height: 3000 }] },
+    { title: 'KLF-1691鵬興(項目2)', photos: [{ id: 'p5', name: '5.jpg', width: 4000, height: 3000 }, { id: 'p6', name: '6.jpg', width: 4000, height: 3000 }, { id: 'p7', name: '7.jpg', width: 4000, height: 3000 }, { id: 'p8', name: '8.jpg', width: 4000, height: 3000 }] }
+  ];
+
+  const pages = computeLayout(events, { photoAreaCm2: 45 });
+  const eventPages = new Map();
+  pages.forEach((page, pIdx) => {
+    for (const item of page.items) {
+      if (item.type === 'title') {
+        if (!eventPages.has(item.eventTitle)) eventPages.set(item.eventTitle, []);
+        eventPages.get(item.eventTitle).push(pIdx);
+      }
+    }
+  });
+
+  const p1Pages = eventPages.get('KLB-8181鵬興(項目1)');
+  const p2Pages = eventPages.get('KLF-1691鵬興(項目2)');
+  const hPages = eventPages.get('1692浩正(項目1)');
+
+  const pxMin = Math.min(...p1Pages, ...p2Pages);
+  const pxMax = Math.max(...p1Pages, ...p2Pages);
+  const hMin = Math.min(...hPages);
+  const hMax = Math.max(...hPages);
+
+  assert.ok(pxMax <= hMin || hMax <= pxMin, 'Vendor events must not interleave across pages');
+});
+
+test('computeLayout pairs small events side-by-side ONLY within the same vendor', () => {
+  const events = [
+    { title: 'KLB-8181鵬興(小件1)', photos: [{ id: 'px1', name: '1.jpg', width: 4000, height: 3000 }] },
+    { title: '1692浩正(小件1)', photos: [{ id: 'hz1', name: 'h.jpg', width: 4000, height: 3000 }] },
+    { title: 'KLF-1691鵬興(小件2)', photos: [{ id: 'px2', name: '2.jpg', width: 4000, height: 3000 }] }
+  ];
+
+  const pages = computeLayout(events, { photoAreaCm2: 28 });
+  const allTitles = [];
+  pages.forEach(p => allTitles.push(...p.items.filter(i => i.type === 'title')));
+
+  const px1 = allTitles.find(t => t.eventTitle === 'KLB-8181鵬興(小件1)');
+  const px2 = allTitles.find(t => t.eventTitle === 'KLF-1691鵬興(小件2)');
+  const hz1 = allTitles.find(t => t.eventTitle === '1692浩正(小件1)');
+
+  // px1 and px2 (both 鵬興) should be paired side-by-side (width ~ 92mm, same Y)
+  assert.ok(Math.abs(px1.width - 92) < 0.1, 'px1 should be half width (paired)');
+  assert.ok(Math.abs(px2.width - 92) < 0.1, 'px2 should be half width (paired)');
+  assert.ok(Math.abs(px1.y - px2.y) < 0.1, 'px1 and px2 should share same Y in paired row');
+
+  // hz1 (浩正) is the only event of its vendor, must NOT be paired with 鵬興 (width ~ 190mm)
+  assert.ok(Math.abs(hz1.width - 190) < 0.1, 'hz1 must remain full-width and not pair with another vendor');
+});
 

@@ -8,6 +8,10 @@ A tool for organizing truck maintenance photos, packing them onto A4 portrait la
 A single maintenance occurrence for a vehicle, represented on disk by a folder holding its photos.
 _Avoid_: Repair job, work order, maintenance ticket
 
+**Repair Vendor**:
+The maintenance contractor or repair shop servicing a vehicle (e.g. 鵬興, 志發板台, 福滿電機, 浩正, 昇興水箱, 博學), identified from the standard folder naming convention `[車號]([廠商])[維修項目][里程][日期]` (e.g. `017-Y3(鵬興)更換煞車鼓789315KM 115.10.28`, `KLB-9383(志發板台)子車修理護柵.309936KM 115.10.08`, `KNA-9683(福滿電機)更換高壓冷氣管電線16616KM 115.10.20`), fallback naming patterns, or folder hierarchy. Repair Events are grouped contiguously by Repair Vendor across Layout Pages, and side-by-side pairing is strictly isolated to events within the same Repair Vendor.
+_Avoid_: Contractor, shop name, repair company
+
 **Event Title**:
 The verbatim name of a Repair Event folder, rendered in PMingLiU (新細明體) font without bold above its photos with automatic text wrapping if needed.
 _Avoid_: Folder name, repair caption, section header
@@ -21,7 +25,7 @@ A tightly packed 2D geometric arrangement of equal-area Repair Photos within a R
 _Avoid_: Photo row, image strip, photo grid
 
 **Layout Page**:
-A virtual A4 portrait sheet (210mm × 297mm) that packs one or more atomic Repair Events to minimize total sheet count without headers, footers, or page numbers.
+A virtual A4 portrait sheet (210mm × 297mm) that packs one or more atomic Repair Events to minimize total sheet count, displaying a centered page number footer ("X / Y", e.g. "1 / 6") at the bottom.
 _Avoid_: Slide, document page, sheet
 
 **Photo Area**:
@@ -40,9 +44,11 @@ _Avoid_: Slide deck, report file, document export
 - All **Repair Photos** maintain the exact same **Photo Area** and original aspect ratio (\(w = \sqrt{A \cdot r}, h = \sqrt{A / r}\) or \(w = \sqrt{A / r}, h = \sqrt{A \cdot r}\) when rotated), capped at maximum printable width (190mm)
 - Intra-photo spacing within a **Photo Cluster** is fixed at 2mm, and each cluster is horizontally centered on the **Layout Page**
 - An inter-event spacing of 9mm (and 0.5mm title-to-photo spacing) visually isolates distinct **Repair Events** with their non-bold **Event Title**
-- Small **Repair Events** (with \(\le 2\) photos fitting within half printable width 92mm) are paired side-by-side in dual-column rows with 6mm horizontal gap to optimize page utilization
+- Small **Repair Events** (with \(\le 2\) photos fitting within half printable width 92mm) are paired side-by-side in dual-column rows with 6mm horizontal gap strictly within the same **Repair Vendor** to optimize page utilization without cross-vendor mixing
 - A **Repair Event** is an atomic block that cannot be split across pages unless the event itself cannot fit within a single full A4 page
 - When an oversized **Repair Event** spans multiple pages, subsequent pages repeat the **Event Title** with a `(續)` continuation suffix
-- **Layout Pages** are packed with atomic **Repair Events** using Best Fit Decreasing (BFD) 1D bin packing to minimize total page count
+- **Repair Events** are grouped contiguously by **Repair Vendor** across **Layout Pages** without cross-vendor interleaving
+- **Layout Pages** are packed with atomic **Repair Events** using Best Fit Decreasing (BFD) 1D bin packing within each vendor's page budget to minimize total page count while keeping vendor photos together
+- Every **Layout Page** displays a centered page number footer ("X / Y", e.g. "1 / 6") at the bottom ($y = 289\text{mm}$, height $5\text{mm}$) in PMingLiU (新細明體) font in both interactive preview and **Presentation Output**
 - The target **Layout Page** count slider dynamically determines the maximum **Photo Area** across all **Layout Pages** in a pure automated preview with live feedback
 
