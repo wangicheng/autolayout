@@ -36,6 +36,10 @@ _Avoid_: Scale ratio, row height, zoom level, photo size
 The exported A4 portrait `.pptx` file containing all Layout Pages, named `{Folder}_維修照片排版.pptx` for direct editing in Google Slides.
 _Avoid_: Slide deck, report file, document export
 
+**Document Title**:
+The single-line heading displayed at the very top of the first Layout Page ($x = 10\text{mm}, y = 10\text{mm}$, width 190mm, height 7.5mm) with 3.5mm spacing before the first Repair Event, defaulting to the root directory name of the loaded photo collection and editable via the UI input, rendered centered in PMingLiU (新細明體) bold font at 16pt with automatic font size downscaling (auto-fit) to guarantee single-line fit without line wraps.
+_Avoid_: Header, sheet title, cover title, top caption
+
 ## Relationships
 
 - A root folder contains multiple **Repair Events** (one per subfolder) or acts as a single **Repair Event** if it contains only photos directly
@@ -51,4 +55,5 @@ _Avoid_: Slide deck, report file, document export
 - **Layout Pages** are packed with atomic **Repair Events** using Best Fit Decreasing (BFD) 1D bin packing within each vendor's page budget to minimize total page count while keeping vendor photos together
 - Every **Layout Page** displays a centered page number footer ("X / Y", e.g. "1 / 6") at the bottom ($y = 289\text{mm}$, height $5\text{mm}$) in PMingLiU (新細明體) font in both interactive preview and **Presentation Output**
 - The target **Layout Page** count slider dynamically determines the maximum **Photo Area** across all **Layout Pages** in a pure automated preview with live feedback
+- The first **Layout Page** displays an optional **Document Title** at the very top ($y = 10\text{mm}$), shifting the starting vertical coordinate for subsequent events on page 1 down to $y = 21\text{mm}$, while subsequent **Layout Pages** (page 2+) start at $y = 10\text{mm}$
 

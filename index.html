@@ -87,6 +87,41 @@
       border: 1px solid var(--border);
     }
 
+    .title-input-container {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: #f1f5f9;
+      padding: 0.4rem 0.85rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--border);
+    }
+
+    .title-input-container label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .title-input-container input[type="text"] {
+      padding: 0.25rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 0.35rem;
+      font-size: 0.85rem;
+      min-width: 160px;
+      max-width: 240px;
+      background: #ffffff;
+      color: #1e293b;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .title-input-container input[type="text"]:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+    }
+
     .slider-container label {
       font-size: 0.85rem;
       font-weight: 600;
@@ -262,6 +297,21 @@
       display: block;
     }
 
+    .page-doc-title-item {
+      position: absolute;
+      font-family: "PMingLiU", "新細明體", "MingLiU", "細明體", serif;
+      font-weight: 700;
+      color: #000000;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     .page-photo-item {
       position: absolute;
       background-color: #f8fafc;
@@ -336,6 +386,11 @@
           <label for="pageCountSlider">目標頁數：</label>
           <input type="range" id="pageCountSlider" min="1" max="1" value="1" step="1" disabled>
           <span class="slider-value" id="pageCountValue">- 頁</span>
+        </div>
+
+        <div class="title-input-container" id="titleInputGroup" style="display: none;">
+          <label for="docTitleInput">首頁標題：</label>
+          <input type="text" id="docTitleInput" placeholder="首頁最上方標題 (預設為資料夾名稱)">
         </div>
 
         <button id="btnSelectFolder" class="btn-primary">
@@ -450,6 +505,50 @@
       }
 
       return Math.max(7.5, totalLines * singleLineHeightMm);
+    }
+
+    function calculateDocTitleFontSize(titleText, printableWidthMm = 190, baseFontSizePt = 16) {
+      if (!titleText) return baseFontSizePt;
+      const cleanText = String(titleText).replace(/[\r\n]+/g, ' ').trim();
+      if (!cleanText) return baseFontSizePt;
+
+      const measureWidth = (text, fontSizePt) => {
+        if (typeof document !== 'undefined' && document.createElement) {
+          if (!calculateDocTitleFontSize._ctx) {
+            const canvas = document.createElement('canvas');
+            calculateDocTitleFontSize._ctx = canvas.getContext('2d');
+          }
+          const ctx = calculateDocTitleFontSize._ctx;
+          const pxSize = Math.round(fontSizePt * (96 / 72));
+          ctx.font = `bold ${pxSize}px "PMingLiU", "新細明體", "MingLiU", "細明體", serif`;
+          const metrics = ctx.measureText(text);
+          return metrics.width * (25.4 / 96);
+        } else {
+          const em = fontSizePt * (25.4 / 72);
+          let width = 0;
+          for (const char of text) {
+            if (/[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/.test(char)) {
+              width += em * 1.0;
+            } else if (/[A-Z%#@&WMwm]/.test(char)) {
+              width += em * 0.65;
+            } else if (/[ijl1!|:;.,'"()\[\]{}\\/ -]/.test(char)) {
+              width += em * 0.30;
+            } else {
+              width += em * 0.50;
+            }
+          }
+          return width;
+        }
+      };
+
+      const textWidthMm = measureWidth(cleanText, baseFontSizePt);
+      if (textWidthMm <= printableWidthMm) {
+        return baseFontSizePt;
+      }
+
+      const targetWidth = printableWidthMm * 0.98;
+      const scaledSize = baseFontSizePt * (targetWidth / textWidthMm);
+      return Math.max(8, Math.round(scaledSize * 10) / 10);
     }
 
     // Phase 2: Intra-Event 2D Strip Packing (Skyline Heuristic + 90-degree Rotation)
@@ -656,8 +755,15 @@
         photoSpacingMm = 2,
         interEventSpacingMm = 9,
         columnGapMm = 6,
-        titleSpacingMm = 0.5
+        titleSpacingMm = 0.5,
+        documentTitle = '',
+        docTitleHeightMm = 7.5,
+        docTitleSpacingMm = 3.5
       } = options;
+
+      const docTitleClean = (documentTitle || '').replace(/[\r\n]+/g, ' ').trim();
+      const hasDocTitle = docTitleClean.length > 0;
+      const docTitleTotalH = docTitleHeightMm + docTitleSpacingMm;
 
       const printableWidth = pageWidthMm - 2 * marginMm; // 190mm
       const printableHeight = pageHeightMm - 2 * marginMm; // 277mm
@@ -683,11 +789,30 @@
       const pages = [];
 
       function createPage() {
+        const isFirstPage = (pages.length === 0);
+        const startY = (isFirstPage && hasDocTitle) ? (yMin + docTitleTotalH) : yMin;
         const page = {
           pageIndex: pages.length,
-          currentY: yMin,
+          currentY: startY,
           items: []
         };
+        if (isFirstPage && hasDocTitle) {
+          const fontSize = calculateDocTitleFontSize(docTitleClean, printableWidth, 16);
+          page.items.push({
+            type: 'title',
+            isDocumentTitle: true,
+            text: docTitleClean,
+            x: marginMm,
+            y: yMin,
+            width: printableWidth,
+            height: docTitleHeightMm,
+            fontSize,
+            bold: true,
+            align: 'center',
+            wrap: false,
+            valign: 'middle'
+          });
+        }
         pages.push(page);
         return page;
       }
@@ -820,7 +945,8 @@
               const displayTitle = isContinuation ? `${event.title} (續)` : event.title;
               const partTitleH = estimateTitleHeight(displayTitle, printableWidth);
               const partOverheadH = partTitleH + titleSpacingMm;
-              const availH = printableHeight - partOverheadH;
+              const pageDocOverhead = (partIndex === 0 && pages.length === 0 && hasDocTitle && oversizedBlocks.length === 0) ? docTitleTotalH : 0;
+              const availH = printableHeight - partOverheadH - pageDocOverhead;
 
               const partPack = packEventPhotos(remaining, printableWidth, availH, photoSpacingMm);
 
@@ -918,8 +1044,9 @@
 
         for (const ob of oversizedBlocks) {
           const page = createPage();
-          renderBlockToPage(page, ob, yMin);
-          page.currentY = yMin + ob.totalHeight + interEventSpacingMm;
+          const startY = page.currentY;
+          renderBlockToPage(page, ob, startY);
+          page.currentY = startY + ob.totalHeight + interEventSpacingMm;
         }
 
         atomicBlocks.sort((a, b) => b.totalHeight - a.totalHeight);
@@ -1020,7 +1147,7 @@
     }
 
     function formatFileName(folderName) {
-      const sanitized = (folderName || '').trim();
+      const sanitized = (folderName || '').replace(/[\r\n]+/g, ' ').trim();
       return sanitized ? `${sanitized}_維修照片排版.pptx` : '維修照片排版.pptx';
     }
 
@@ -1038,14 +1165,15 @@
               w: mmToInch(item.width),
               h: mmToInch(item.height),
               options: {
-                fontSize: 15,
+                fontSize: item.fontSize || 15,
                 fontFace: 'PMingLiU',
-                bold: false,
+                bold: !!item.bold,
                 underline: false,
-                color: '000000',
+                color: item.color || '000000',
                 margin: [0, 0, 0, 0],
-                valign: 'top',
-                wrap: true,
+                valign: item.valign || 'top',
+                wrap: item.wrap !== undefined ? item.wrap : true,
+                align: item.align || 'left',
                 isTextBox: true
               }
             });
@@ -1125,6 +1253,7 @@
     async function exportPptx(layoutPages, photoDataMap, options = {}) {
       const {
         rootFolderName = '維修照片',
+        documentTitle = '',
         PptxGenJSClass = (typeof window !== 'undefined' ? window.PptxGenJS : null),
         outputType = 'download'
       } = options;
@@ -1170,7 +1299,7 @@
         }
       }
 
-      const filename = formatFileName(rootFolderName);
+      const filename = formatFileName(documentTitle || rootFolderName);
       if (outputType === 'download') {
         return await pptx.writeFile({ fileName: filename });
       } else if (outputType === 'blob') {
@@ -1192,6 +1321,8 @@
     const btnExportPptx = document.getElementById('btnExportPptx');
     const pageCountSlider = document.getElementById('pageCountSlider');
     const pageCountValue = document.getElementById('pageCountValue');
+    const docTitleInput = document.getElementById('docTitleInput');
+    const titleInputGroup = document.getElementById('titleInputGroup');
     const statusMessage = document.getElementById('statusMessage');
     const statsBadges = document.getElementById('statsBadges');
     const badgeEvents = document.getElementById('badgeEvents');
@@ -1375,12 +1506,14 @@
         const { minPages, maxPages } = getPageCountRange(loadedRepairEvents);
         pageCountSlider.min = minPages;
         pageCountSlider.max = maxPages;
-        const defaultPages = Math.max(minPages, Math.min(maxPages, computeLayout(loadedRepairEvents, { photoAreaCm2: 28 }).length));
+        docTitleInput.value = rootFolderName;
+        titleInputGroup.style.display = 'flex';
+        const defaultPages = Math.max(minPages, Math.min(maxPages, computeLayout(loadedRepairEvents, { photoAreaCm2: 28, documentTitle: docTitleInput.value }).length));
         currentTargetPageCount = defaultPages;
         pageCountSlider.value = currentTargetPageCount;
         pageCountSlider.disabled = (minPages === maxPages);
 
-        const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount);
+        const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount, { documentTitle: docTitleInput.value });
         currentPhotoAreaCm2 = solved.photoAreaCm2;
         currentComputedPages = solved.pages;
         pageCountValue.textContent = `${currentTargetPageCount} 頁 (${currentPhotoAreaCm2} cm²)`;
@@ -1402,7 +1535,7 @@
 
       const pages = (currentComputedPages && currentComputedPages.length > 0)
         ? currentComputedPages
-        : computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
+        : computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2, documentTitle: docTitleInput.value });
       const totalPhotos = loadedRepairEvents.reduce((sum, e) => sum + e.photos.length, 0);
 
       statusMessage.textContent = `已載入「${rootFolderName}」`;
@@ -1437,7 +1570,14 @@
         for (const item of page.items) {
           if (item.type === 'title') {
             const titleEl = document.createElement('div');
-            titleEl.className = 'page-title-item';
+            if (item.isDocumentTitle) {
+              titleEl.className = 'page-doc-title-item';
+              titleEl.style.fontSize = `${((item.fontSize || 16) / 595.28) * 100}cqi`;
+              titleEl.style.fontWeight = item.bold ? '700' : '400';
+              titleEl.style.textAlign = item.align || 'center';
+            } else {
+              titleEl.className = 'page-title-item';
+            }
             titleEl.textContent = item.text;
             titleEl.style.left = `${(item.x / pageWidth) * 100}%`;
             titleEl.style.top = `${(item.y / pageHeight) * 100}%`;
@@ -1488,9 +1628,18 @@
       });
     }
 
+    docTitleInput.addEventListener('input', () => {
+      if (loadedRepairEvents.length === 0) return;
+      const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount, { documentTitle: docTitleInput.value });
+      currentPhotoAreaCm2 = solved.photoAreaCm2;
+      currentComputedPages = solved.pages;
+      pageCountValue.textContent = `${currentTargetPageCount} 頁 (${currentPhotoAreaCm2} cm²)`;
+      renderLayoutPreview();
+    });
+
     pageCountSlider.addEventListener('input', (e) => {
       currentTargetPageCount = parseInt(e.target.value, 10);
-      const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount);
+      const solved = findMaxPhotoAreaForPageCount(loadedRepairEvents, currentTargetPageCount, { documentTitle: docTitleInput.value });
       currentPhotoAreaCm2 = solved.photoAreaCm2;
       currentComputedPages = solved.pages;
       pageCountValue.textContent = `${currentTargetPageCount} 頁 (${currentPhotoAreaCm2} cm²)`;
@@ -1502,12 +1651,14 @@
 
       try {
         showLoading('正在產生 A4 簡報檔 (PPTX)...');
+        const docTitle = docTitleInput.value.trim() || rootFolderName;
         const pages = (currentComputedPages && currentComputedPages.length > 0)
           ? currentComputedPages
-          : computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2 });
+          : computeLayout(loadedRepairEvents, { photoAreaCm2: currentPhotoAreaCm2, documentTitle: docTitle });
 
         await exportPptx(pages, photoBlobMap, {
           rootFolderName: rootFolderName,
+          documentTitle: docTitle,
           PptxGenJSClass: window.PptxGenJS,
           outputType: 'download'
         });

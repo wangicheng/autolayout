@@ -139,3 +139,64 @@ test('validates layout computation on real 11510 directory format', () => {
   const pptxData = buildPresentationData(pages, mockPhotoDataMap);
   assert.equal(pptxData.slides.length, pages.length);
 });
+
+test('validates layout computation on real 11510 directory format with document title', () => {
+  const targetDir = 'C:/Users/h_bugw7/Downloads/11510';
+  if (!fs.existsSync(targetDir)) {
+    return;
+  }
+
+  const entries = fs.readdirSync(targetDir, { withFileTypes: true });
+  const subdirs = entries.filter(e => e.isDirectory()).map(e => e.name);
+
+  const repairEvents = [];
+  for (const dirName of subdirs) {
+    const dirPath = path.join(targetDir, dirName);
+    const files = fs.readdirSync(dirPath);
+    const imageFiles = files.filter(f => /\.(jpe?g|png|webp|gif)$/i.test(f));
+
+    const photos = imageFiles.map(f => {
+      const fullPath = path.join(dirPath, f);
+      const dims = getImageDimensions(fullPath);
+      return {
+        id: `${dirName}/${f}`,
+        name: f,
+        width: dims.width,
+        height: dims.height
+      };
+    });
+
+    if (photos.length > 0) {
+      repairEvents.push({
+        title: dirName,
+        photos
+      });
+    }
+  }
+
+  const pagesWithDoc = computeLayout(repairEvents, {
+    photoAreaCm2: 28,
+    documentTitle: '11510維修照片'
+  });
+
+  assert.ok(pagesWithDoc.length >= 1);
+  const docTitleItem = pagesWithDoc[0].items.find(i => i.isDocumentTitle);
+  assert.ok(docTitleItem, 'First page must include the document title');
+  assert.equal(docTitleItem.text, '11510維修照片');
+  assert.equal(docTitleItem.align, 'center');
+  assert.equal(docTitleItem.bold, true);
+  assert.equal(docTitleItem.wrap, false);
+
+  const mockPhotoDataMap = {};
+  for (const event of repairEvents) {
+    for (const p of event.photos) {
+      mockPhotoDataMap[p.id] = 'data:image/jpeg;base64,sample';
+    }
+  }
+
+  const pptxData = buildPresentationData(pagesWithDoc, mockPhotoDataMap);
+  const slide0DocTitle = pptxData.slides[0].items.find(i => i.text === '11510維修照片');
+  assert.ok(slide0DocTitle, 'Slide 0 must have document title text');
+  assert.equal(slide0DocTitle.options.align, 'center');
+  assert.equal(slide0DocTitle.options.bold, true);
+});

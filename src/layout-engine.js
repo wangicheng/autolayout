@@ -98,6 +98,58 @@ export function estimateTitleHeight(titleText, printableWidthMm = 190, fontSizeP
 }
 
 /**
+ * Calculates auto-fit font size for document title to guarantee single-line fit within printable width.
+ * Defaults to 16pt bold PMingLiU. If measured width exceeds printableWidthMm, scales down proportionally.
+ * @param {string} titleText
+ * @param {number} [printableWidthMm=190]
+ * @param {number} [baseFontSizePt=16]
+ * @returns {number}
+ */
+export function calculateDocTitleFontSize(titleText, printableWidthMm = 190, baseFontSizePt = 16) {
+  if (!titleText) return baseFontSizePt;
+  const cleanText = String(titleText).replace(/[\r\n]+/g, ' ').trim();
+  if (!cleanText) return baseFontSizePt;
+
+  const measureWidth = (text, fontSizePt) => {
+    if (typeof document !== 'undefined' && document.createElement) {
+      if (!calculateDocTitleFontSize._ctx) {
+        const canvas = document.createElement('canvas');
+        calculateDocTitleFontSize._ctx = canvas.getContext('2d');
+      }
+      const ctx = calculateDocTitleFontSize._ctx;
+      const pxSize = Math.round(fontSizePt * (96 / 72));
+      ctx.font = `bold ${pxSize}px "PMingLiU", "新細明體", "MingLiU", "細明體", serif`;
+      const metrics = ctx.measureText(text);
+      return metrics.width * (25.4 / 96);
+    } else {
+      const em = fontSizePt * (25.4 / 72);
+      let width = 0;
+      for (const char of text) {
+        if (/[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/.test(char)) {
+          width += em * 1.0;
+        } else if (/[A-Z%#@&WMwm]/.test(char)) {
+          width += em * 0.65;
+        } else if (/[ijl1!|:;.,'"()\[\]{}\\/ -]/.test(char)) {
+          width += em * 0.30;
+        } else {
+          width += em * 0.50;
+        }
+      }
+      return width;
+    }
+  };
+
+  const textWidthMm = measureWidth(cleanText, baseFontSizePt);
+  if (textWidthMm <= printableWidthMm) {
+    return baseFontSizePt;
+  }
+
+  const targetWidth = printableWidthMm * 0.98;
+  const scaledSize = baseFontSizePt * (targetWidth / textWidthMm);
+  return Math.max(8, Math.round(scaledSize * 10) / 10);
+}
+
+/**
  * Phase 2: Intra-Event 2D Strip Packing (Skyline Heuristic + 90-degree Rotation)
  * @param {Array} photos - array of photos with { w0, h0, w90, h90 }
  * @param {number} maxWidthMm - maximum allowed width
@@ -336,8 +388,15 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
     photoSpacingMm = 2,
     interEventSpacingMm = 9,
     columnGapMm = 6,
-    titleSpacingMm = 0.5
+    titleSpacingMm = 0.5,
+    documentTitle = '',
+    docTitleHeightMm = 7.5,
+    docTitleSpacingMm = 3.5
   } = options;
+
+  const docTitleClean = (documentTitle || '').replace(/[\r\n]+/g, ' ').trim();
+  const hasDocTitle = docTitleClean.length > 0;
+  const docTitleTotalH = docTitleHeightMm + docTitleSpacingMm;
 
   const printableWidth = pageWidthMm - 2 * marginMm; // 190mm
   const printableHeight = pageHeightMm - 2 * marginMm; // 277mm
@@ -363,11 +422,30 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
   const pages = [];
 
   function createPage() {
+    const isFirstPage = (pages.length === 0);
+    const startY = (isFirstPage && hasDocTitle) ? (yMin + docTitleTotalH) : yMin;
     const page = {
       pageIndex: pages.length,
-      currentY: yMin,
+      currentY: startY,
       items: []
     };
+    if (isFirstPage && hasDocTitle) {
+      const fontSize = calculateDocTitleFontSize(docTitleClean, printableWidth, 16);
+      page.items.push({
+        type: 'title',
+        isDocumentTitle: true,
+        text: docTitleClean,
+        x: marginMm,
+        y: yMin,
+        width: printableWidth,
+        height: docTitleHeightMm,
+        fontSize,
+        bold: true,
+        align: 'center',
+        wrap: false,
+        valign: 'middle'
+      });
+    }
     pages.push(page);
     return page;
   }
@@ -504,7 +582,8 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
           const displayTitle = isContinuation ? `${event.title} (續)` : event.title;
           const partTitleH = estimateTitleHeight(displayTitle, printableWidth);
           const partOverheadH = partTitleH + titleSpacingMm;
-          const availH = printableHeight - partOverheadH;
+          const pageDocOverhead = (partIndex === 0 && pages.length === 0 && hasDocTitle && oversizedBlocks.length === 0) ? docTitleTotalH : 0;
+          const availH = printableHeight - partOverheadH - pageDocOverhead;
 
           const partPack = packEventPhotos(remaining, printableWidth, availH, photoSpacingMm);
 
@@ -604,8 +683,9 @@ export function compute3PhaseLayout(repairEvents, options = {}) {
     // Place oversized blocks for this vendor
     for (const ob of oversizedBlocks) {
       const page = createPage();
-      renderBlockToPage(page, ob, yMin);
-      page.currentY = yMin + ob.totalHeight + interEventSpacingMm;
+      const startY = page.currentY;
+      renderBlockToPage(page, ob, startY);
+      page.currentY = startY + ob.totalHeight + interEventSpacingMm;
     }
 
     // Sort atomic blocks descending by height for Best Fit Decreasing (BFD) within this vendor

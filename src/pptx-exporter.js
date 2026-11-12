@@ -19,7 +19,7 @@ export function mmToInch(mm) {
  * @returns {string}
  */
 export function formatFileName(folderName) {
-  const sanitized = (folderName || '').trim();
+  const sanitized = (folderName || '').replace(/[\r\n]+/g, ' ').trim();
   return sanitized ? `${sanitized}_維修照片排版.pptx` : '維修照片排版.pptx';
 }
 
@@ -45,14 +45,15 @@ export function buildPresentationData(layoutPages, photoDataMap) {
           w: mmToInch(item.width),
           h: mmToInch(item.height),
           options: {
-            fontSize: 15,
+            fontSize: item.fontSize || 15,
             fontFace: 'PMingLiU',
-            bold: false,
+            bold: !!item.bold,
             underline: false,
-            color: '000000',
+            color: item.color || '000000',
             margin: [0, 0, 0, 0],
-            valign: 'top',
-            wrap: true,
+            valign: item.valign || 'top',
+            wrap: item.wrap !== undefined ? item.wrap : true,
+            align: item.align || 'left',
             isTextBox: true
           }
         });
@@ -141,6 +142,7 @@ export function buildPresentationData(layoutPages, photoDataMap) {
 export async function exportPptx(layoutPages, photoDataMap, options = {}) {
   const {
     rootFolderName = '維修照片',
+    documentTitle = '',
     PptxGenJSClass = (typeof window !== 'undefined' ? window.PptxGenJS : null),
     outputType = 'download' // 'download' | 'blob' | 'nodebuffer'
   } = options;
@@ -189,7 +191,7 @@ export async function exportPptx(layoutPages, photoDataMap, options = {}) {
     }
   }
 
-  const filename = formatFileName(rootFolderName);
+  const filename = formatFileName(documentTitle || rootFolderName);
 
   if (outputType === 'download') {
     return await pptx.writeFile({ fileName: filename });

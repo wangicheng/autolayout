@@ -79,3 +79,69 @@ test('buildPresentationData renders correct page number footer on each slide for
     assert.equal(footerItem.options.fontFace, 'PMingLiU');
   }
 });
+
+test('buildPresentationData renders document title on slide 0 with center alignment and bold', () => {
+  const layoutPages = [
+    {
+      pageIndex: 0,
+      widthMm: 210,
+      heightMm: 297,
+      items: [
+        {
+          type: 'title',
+          isDocumentTitle: true,
+          text: '11510維修照片',
+          x: 10,
+          y: 10,
+          width: 190,
+          height: 7.5,
+          fontSize: 16,
+          bold: true,
+          align: 'center',
+          wrap: false
+        },
+        {
+          type: 'title',
+          text: 'Repair Event A',
+          x: 10,
+          y: 21,
+          width: 190,
+          height: 7.5,
+          isContinuation: false
+        }
+      ]
+    },
+    {
+      pageIndex: 1,
+      widthMm: 210,
+      heightMm: 297,
+      items: [
+        {
+          type: 'title',
+          text: 'Repair Event B',
+          x: 10,
+          y: 10,
+          width: 190,
+          height: 7.5,
+          isContinuation: false
+        }
+      ]
+    }
+  ];
+
+  const presentationData = buildPresentationData(layoutPages, {});
+  assert.equal(presentationData.slides.length, 2);
+
+  const slide0 = presentationData.slides[0];
+  const docTitleSlideItem = slide0.items.find(it => it.text === '11510維修照片');
+  assert.ok(docTitleSlideItem, 'Slide 0 must contain document title');
+  assert.equal(docTitleSlideItem.options.align, 'center');
+  assert.equal(docTitleSlideItem.options.bold, true);
+  assert.equal(docTitleSlideItem.options.wrap, false);
+  assert.equal(docTitleSlideItem.options.fontSize, 16);
+  assert.equal(docTitleSlideItem.options.fontFace, 'PMingLiU');
+
+  const slide1 = presentationData.slides[1];
+  const docTitleSlide1 = slide1.items.find(it => it.text === '11510維修照片');
+  assert.equal(docTitleSlide1, undefined, 'Slide 1 must NOT contain document title');
+});

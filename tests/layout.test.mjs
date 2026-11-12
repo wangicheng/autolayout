@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight, getPageCountRange, findMaxPhotoAreaForPageCount, extractVendor } from '../src/layout-engine.js';
+import { computeLayout, naturalSort, calculatePhotoDimensions, packEventPhotos, estimateTitleHeight, getPageCountRange, findMaxPhotoAreaForPageCount, extractVendor, calculateDocTitleFontSize } from '../src/layout-engine.js';
 
 test('naturalSort orders strings with numeric segments correctly', () => {
   const input = [
@@ -592,5 +592,100 @@ test('computeLayout pairs small events side-by-side ONLY within the same vendor'
 
   // hz1 (浩正) is the only event of its vendor, must NOT be paired with 鵬興 (width ~ 190mm)
   assert.ok(Math.abs(hz1.width - 190) < 0.1, 'hz1 must remain full-width and not pair with another vendor');
+});
+
+test('calculateDocTitleFontSize maintains 16pt for standard titles and downscales for ultra-long titles to guarantee single-line fit', () => {
+  const normalTitle = '11510維修照片';
+  const sizeNormal = calculateDocTitleFontSize(normalTitle, 190, 16);
+  assert.equal(sizeNormal, 16, 'Normal title should retain default 16pt');
+
+  const longTitle = '這是一個超級長的維修照片根目錄名稱用來測試自動縮小字級功能是否能夠確保只有一行顯示並且不超出列印邊界寬度限制測試文字一二三四五六七八九十';
+  const sizeLong = calculateDocTitleFontSize(longTitle, 190, 16);
+  assert.ok(sizeLong < 16, 'Long title should scale down below 16pt');
+  assert.ok(sizeLong >= 8, 'Font size should not drop below minimum 8pt');
+
+  const titleWithNewlines = '首行標題內容\r\n第二行內容\n第三行內容';
+  const sizeWithNewlines = calculateDocTitleFontSize(titleWithNewlines, 190, 16);
+  assert.ok(typeof sizeWithNewlines === 'number' && sizeWithNewlines > 0);
+});
+
+test('computeLayout renders document title on the very top of first page only with no collision', () => {
+  const events = [
+    {
+      title: '017-Y3(鵬興)維修一',
+      photos: [
+        { id: 'p1', name: '1.jpg', width: 4000, height: 3000 },
+        { id: 'p2', name: '2.jpg', width: 4000, height: 3000 }
+      ]
+    },
+    {
+      title: '017-Y3(鵬興)維修二',
+      photos: [
+        { id: 'p3', name: '3.jpg', width: 4000, height: 3000 },
+        { id: 'p4', name: '4.jpg', width: 4000, height: 3000 }
+      ]
+    }
+  ];
+
+  const docTitle = '11510全車維修紀錄照片';
+  const pages = computeLayout(events, {
+    photoAreaCm2: 28,
+    documentTitle: docTitle
+  });
+
+  assert.ok(pages.length >= 1, 'Should have at least 1 page');
+
+  // Verify page 0 has document title
+  const page0 = pages[0];
+  const docTitleItem = page0.items.find(it => it.isDocumentTitle);
+  assert.ok(docTitleItem, 'Page 0 must contain the document title');
+  assert.equal(docTitleItem.text, docTitle);
+  assert.equal(docTitleItem.x, 10);
+  assert.equal(docTitleItem.y, 10);
+  assert.equal(docTitleItem.width, 190);
+  assert.equal(docTitleItem.bold, true);
+  assert.equal(docTitleItem.align, 'center');
+  assert.equal(docTitleItem.wrap, false);
+
+  // Verify all other items on page 0 start below the document title
+  const titleBottom = docTitleItem.y + docTitleItem.height;
+  for (const item of page0.items) {
+    if (item === docTitleItem) continue;
+    assert.ok(
+      item.y >= titleBottom,
+      `Item of type ${item.type} at y=${item.y} overlaps with document title bottom=${titleBottom}`
+    );
+  }
+
+  // If there are subsequent pages, verify they do NOT have document title and start at y=10
+  if (pages.length > 1) {
+    for (let p = 1; p < pages.length; p++) {
+      const pageN = pages[p];
+      const hasDoc = pageN.items.some(it => it.isDocumentTitle);
+      assert.equal(hasDoc, false, `Page ${p + 1} must NOT contain document title`);
+
+      const firstItem = pageN.items[0];
+      if (firstItem) {
+        assert.ok(Math.abs(firstItem.y - 10) < 0.1, `First item on Page ${p + 1} should start at top margin 10mm`);
+      }
+    }
+  }
+});
+
+test('findMaxPhotoAreaForPageCount respects document title space budget', () => {
+  const events = [
+    {
+      title: 'Event A',
+      photos: [{ id: 'p1', name: '1.jpg', width: 4000, height: 3000 }]
+    }
+  ];
+
+  const resWithDoc = findMaxPhotoAreaForPageCount(events, 1, {
+    documentTitle: '11510維修照片'
+  });
+
+  assert.equal(resWithDoc.pageCount, 1);
+  const docItem = resWithDoc.pages[0].items.find(i => i.isDocumentTitle);
+  assert.ok(docItem, 'Document title must be present on page 0');
 });
 
